@@ -6,10 +6,7 @@ import {
   agentPickerModelMenu,
   agentPickerUsesComposerModelMenu
 } from '#shared/agent-launch/picker/agent-launch-picker-catalog'
-import {
-  TEXT_ACTION_DEFAULT_MODEL,
-  textActionArgumentsOwnEffort
-} from '#shared/agent-launch/picker/agent-launch-picker-text-action'
+import { textActionArgumentsOwnEffort } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import {
   textEffortDefaultChoice,
@@ -19,10 +16,7 @@ import { terminalIgnoresEffort } from './agent-model-start-detail'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  SessionOptionDescriptor,
-  SessionOptionSelectChoice
-} from '#shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type {
   agentPickerEntryOptions,
   agentPickerModels

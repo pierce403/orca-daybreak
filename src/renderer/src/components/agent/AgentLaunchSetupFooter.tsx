@@ -83,7 +83,7 @@ export function AgentLaunchSetupSelectFooter({
       </div>
     )
     const permission =
-      installed && entry.keptSetup?.permissions ? (
+      installed && entry?.keptSetup?.permissions && draft ? (
         <div className="shrink-0 border-t border-border px-2.5 py-2">
           <AgentLaunchSetupPermission {...{ entry, draft, disabled, onEdit }} />
         </div>

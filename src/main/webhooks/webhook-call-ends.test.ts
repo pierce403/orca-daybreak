@@ -90,7 +90,7 @@ const host = (account: () => string | null, routes?: WebhookCloudCalls) =>
     botFolder: () => null,
     botFolders: () => [],
     botExists: () => false,
-    newerAgentBotIds: () => new Set(),
+    hookFilesByBot: () => new Map(),
     bot: () => undefined,
     notifyOwner: () => {},
     runForEvent: async () => null

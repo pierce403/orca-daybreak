@@ -13,7 +13,6 @@ import {
   agentLaunchSetupSummaryParts
 } from '@/components/agent/agent-launch-setup-state'
 import { useAgentPickerDraftScope } from '@/components/agent/AgentLaunchSetupButton'
-import { useChatAgentPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import {
   agentPickerDraft,
@@ -24,7 +23,6 @@ import {
   agentMenuRowTooOld,
   type NewTabAgentMenuRow
 } from '#shared/agent-launch/picker/agent-launch-picker-rows'
-import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { agentChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import {
@@ -50,6 +48,7 @@ import {
 } from '../settings-view/use-bot-new-chat-permission'
 import { botAgentPermissionSupport } from '../bot-agent-permission-support'
 import type { BotPermissionIntent } from '../settings-view/use-bot-agent-setup'
+import { useBotAgentPickerInventory } from './use-bot-agent-picker-inventory'
 
 export type BotAgentSetup = {
   agent: BotAgent
@@ -383,37 +382,17 @@ function BotAgentLaunchPickerInner({
   const menuOpen = controlledMenuOpen ?? uncontrolledMenuOpen
   const setMenuOpen = onMenuOpenChange ?? setUncontrolledMenuOpen
   const [catalogAgent, setCatalogAgent] = useState<AgentPickerEntry['agent']>()
-  const customAgents = choices.filter((agent) => !isTuiAgent(agent))
-  // A bot can keep an agent this host hasn't offered (or hasn't loaded yet).
-  const offered = new Map<string, Extract<NewTabAgentMenuRow, { kind: 'chat' }>>()
-  if (model.state === 'settled') {
-    for (const row of model.rows) {
-      if (row.kind === 'chat' && row.custom && !row.setup) {
-        offered.set(row.agent, row)
-      }
-    }
-  }
-  const showBlueChoice =
-    !menuOpen &&
-    !chatDefault?.chosen &&
-    !inherit?.chosen &&
-    value.agent === 'codex' &&
-    value.launch?.options?.cyberAccessProgram === 'daybreakBlue'
-  const inventory = useMemo(
-    () =>
-      showBlueChoice && model.state === 'settled'
-        ? { ...model, rows: model.rows.filter((row) => row.agent === 'codex') }
-        : model,
-    [model, showBlueChoice]
-  )
-  const { entries: observed, customModels } = useChatAgentPickerInventory(
+  const { observed, customModels, customAgents, offered } = useBotAgentPickerInventory({
     worktreeId,
-    inventory,
-    menuOpen || showBlueChoice,
-    value.agent,
-    customAgents.filter((agent) => offered.has(agent)),
-    catalogAgent ?? (showBlueChoice ? 'codex' : undefined)
-  )
+    model,
+    menuOpen,
+    choices,
+    selectedAgent: value.agent,
+    program: value.launch?.options?.cyberAccessProgram,
+    chatDefaultChosen: Boolean(chatDefault?.chosen),
+    inheritChosen: Boolean(inherit?.chosen),
+    catalogAgent
+  })
   const { entries, draftForEntry } = useBotAgentPickerEntries({
     observed,
     choices,

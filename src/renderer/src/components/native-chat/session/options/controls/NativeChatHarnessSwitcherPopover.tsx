@@ -43,8 +43,8 @@ import { useHarnessSwitcherEntries, type HarnessChatRow } from './use-harness-sw
 import { customChatChoice } from '@/components/agent/picker-catalog/custom-chat-picker'
 import {
   buildHarnessSwitcherChatEntries,
+  createLiveHarnessPickApplier,
   harnessSwitcherValue,
-  liveHarnessPick,
   mergeLiveActiveCatalog,
   modelRowStillLoading,
   switchModelLabel,
@@ -300,30 +300,13 @@ function HarnessSwitcherBody({
   // A live write in flight holds further picks, rail ones too, which it would drop.
   const writing = live.some((row) => pendingIds.has(row.id))
   const program = options.find((row) => row.id === 'cyberAccessProgram')
-  const applyActive = (
-    picked: Record<string, string> | undefined,
-    entry?: AgentPickerEntry,
-    modelPicked?: boolean
-  ) => {
-    const writes = liveHarnessPick(picked, live, entry, modelPicked)
-    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
-    const switched = harnessSwitch.switchTo(activeAgent)
-    // Nothing staged: apply now, even before the chat can switch agents; the host clear still runs.
-    if (!harnessSwitch.pickedTargetSelection && !harnessSwitch.clearingPick) {
-      apply()
-      track(Promise.resolve(true))
-      return
-    }
-    // Applied once the pick is saved, so a refused one changes nothing.
-    track(
-      switched.then((saved) => {
-        if (saved) {
-          apply()
-        }
-        return saved
-      })
-    )
-  }
+  const applyActive = createLiveHarnessPickApplier(
+    live,
+    onSetOption,
+    harnessSwitch,
+    activeAgent,
+    track
+  )
   const pick: AgentLaunchPickerDropdownPick = (
     agent,
     draft,

@@ -145,6 +145,42 @@ export function liveHarnessPick(
     })
 }
 
+export function createLiveHarnessPickApplier(
+  live: readonly SessionOptionDescriptor[],
+  onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void,
+  switcher: {
+    switchTo(agent: string): Promise<boolean>
+    pickedTargetSelection?: unknown
+    clearingPick?: boolean
+  },
+  activeAgent: string,
+  track: (pick: Promise<boolean>) => void
+) {
+  return (
+    picked: Record<string, string> | undefined,
+    entry?: AgentPickerEntry,
+    modelPicked?: boolean
+  ) => {
+    const writes = liveHarnessPick(picked, live, entry, modelPicked)
+    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
+    const switched = switcher.switchTo(activeAgent)
+    // A refused clear leaves live options alone; with no staged pick they can apply now.
+    if (!switcher.pickedTargetSelection && !switcher.clearingPick) {
+      apply()
+      track(Promise.resolve(true))
+      return
+    }
+    track(
+      switched.then((saved) => {
+        if (saved) {
+          apply()
+        }
+        return saved
+      })
+    )
+  }
+}
+
 export function mergeLiveActiveCatalog<
   T extends { agent: string; catalog: AgentPickerEntry['catalog'] }
 >(

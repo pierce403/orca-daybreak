@@ -188,7 +188,7 @@ export function pickAgentSessionOption(
     options,
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
-  if (key !== 'model' || options.model === value) {
+  if (key !== 'model' || rest.model === value) {
     return next
   }
   return { ...next, lastModelPick: modelPick(record, value, at.now) }
