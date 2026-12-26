@@ -2,8 +2,8 @@ import type {
   AgentSessionAcceptedInputSources,
   AgentSessionOptionsResult
 } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import { AGENT_SESSION_INPUT_OPTION_IDS } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import { codexCyberAccessProgram } from '../../../../shared/agent-session/options/codex-cyber-access-program'
+import { AGENT_SESSION_INPUT_OPTION_IDS } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import { codexCyberAccessProgram } from '#shared/agent-session/options/codex-cyber-access-program'
 import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import type { StructuredAgentDefinition } from '../providers/structured-agent-definition'
 import {

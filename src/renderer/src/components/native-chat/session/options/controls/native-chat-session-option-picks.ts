@@ -1,8 +1,8 @@
-import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
+import { sortNativeChatSessionOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
 // Retain missing rows disabled for this visit so model changes cannot slide the picker under the pointer.

@@ -82,6 +82,16 @@ function unlistedError(
     .join(' ')
 }
 
+function allowsCyberAccessProgram(agent: BotAgent, value: string, target: OptionTarget): boolean {
+  return (
+    agent === 'codex' &&
+    (value === 'standard' ||
+      (value === 'daybreakBlue' &&
+        target.kind === 'live' &&
+        Boolean(target.matched?.row.supportsDaybreakBlue)))
+  )
+}
+
 function optionRefusal(
   agent: BotAgent,
   key: string,
@@ -90,11 +100,7 @@ function optionRefusal(
   cliHints = true
 ): string | undefined {
   if (key === 'cyberAccessProgram') {
-    return agent === 'codex' &&
-      (value === 'standard' ||
-        (value === 'daybreakBlue' &&
-          target.kind === 'live' &&
-          target.matched?.row.supportsDaybreakBlue))
+    return allowsCyberAccessProgram(agent, value, target)
       ? undefined
       : 'Daybreak Blue is unavailable for this model or account.'
   }

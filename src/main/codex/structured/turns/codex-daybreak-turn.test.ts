@@ -4,7 +4,7 @@ import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 import { startCodexTurn } from './codex-structured-turn-start'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
+import { structuredMessageSteeringOptionsDiffer } from '#shared/agent-session/options/codex-message-compiler'
 
 const body = {
   kind: 'message',

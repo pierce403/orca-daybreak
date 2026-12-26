@@ -1,4 +1,4 @@
-import { isCodexCyberAccessProgram } from '../../../../shared/agent-session/options/codex-cyber-access-program'
+import { isCodexCyberAccessProgram } from '#shared/agent-session/options/codex-cyber-access-program'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,

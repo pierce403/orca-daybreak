@@ -61,6 +61,31 @@ export type NativeChatSessionOptionPickersProps = {
   defaultOpen?: boolean
 }
 
+function daybreakPillState(
+  options: readonly SessionOptionDescriptor[],
+  pendingSwitch: boolean,
+  pendingModel: boolean
+): { program: SessionOptionDescriptor | undefined; blue: boolean } {
+  const program = options.find((row) => row.id === 'cyberAccessProgram')
+  return {
+    program,
+    blue:
+      !pendingSwitch &&
+      !pendingModel &&
+      program?.valueSource !== 'unknown' &&
+      program?.kind.currentValue === 'daybreakBlue'
+  }
+}
+
+function isCurrentBlueModel(
+  blue: boolean,
+  descriptor: SessionOptionDescriptor,
+  model: SessionOptionDescriptor,
+  value: SessionOptionValue
+): boolean {
+  return blue && descriptor.id === 'model' && model.kind.currentValue === value
+}
+
 function SessionOptionPopover(props: {
   demandModelCatalog?: () => void
   checkCliUpdate?: () => void
@@ -132,12 +157,11 @@ function SessionOptionPopover(props: {
     (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel) : null) ??
     nativeChatModelPillLabel(model, say, shownAgentLabel)
   const agentOnly = !knownModel && !pendingSwitch && modelLabel === shownAgentLabel
-  const program = options.find((row) => row.id === 'cyberAccessProgram')
-  const blue =
-    !pendingSwitch &&
-    !pendingIds.has(model.id) &&
-    program?.valueSource !== 'unknown' &&
-    program?.kind.currentValue === 'daybreakBlue'
+  const { program, blue } = daybreakPillState(
+    options,
+    Boolean(pendingSwitch),
+    pendingIds.has(model.id)
+  )
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
   const optionsLabel = harnessSwitch
     ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
@@ -180,7 +204,7 @@ function SessionOptionPopover(props: {
     focusReturn.notePick()
     // A fresh chat can show the catalog default before it owns a model. Clicking that same
     // row while Blue is active is not a switch and must not reset its access program.
-    if (blue && descriptor.id === 'model' && model.kind.currentValue === value) {
+    if (isCurrentBlueModel(blue, descriptor, model, value)) {
       return
     }
     if (
@@ -211,11 +235,13 @@ function SessionOptionPopover(props: {
         optionsLabel={optionsLabel}
         tooltipLabel={tooltipLabel}
         pendingSwitchHint={pendingSwitchHint}
-        accessibleName={
-          [accessibleName, agentOnly && !harnessSwitch ? modelLabel : null, blue ? program?.label : null]
-            .filter((part): part is string => Boolean(part))
-            .join(', ')
-        }
+        accessibleName={[
+          accessibleName,
+          agentOnly && !harnessSwitch ? modelLabel : null,
+          blue ? program?.label : null
+        ]
+          .filter((part): part is string => Boolean(part))
+          .join(', ')}
         daybreak={blue}
         ariaDescription={ariaDescription}
         disabled={!canOpen}

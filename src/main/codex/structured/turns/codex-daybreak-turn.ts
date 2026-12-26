@@ -1,11 +1,11 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
-import { codexCyberAccessProgram } from '../../../../shared/agent-session/options/codex-cyber-access-program'
+import { codexCyberAccessProgram } from '#shared/agent-session/options/codex-cyber-access-program'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import type { CodexOpenedThread } from '../threads/codex-structured-thread-open'
 import { codexStopTarget } from './codex-structured-turn-open-wait'

@@ -4,7 +4,7 @@ import {
 } from './profile-state-authority-writes'
 import type { ProfileStateDomainReplacement } from './profile-state-authority'
 import { randomUUID } from 'node:crypto'
-import { botRequiresDaybreak } from '../../../../shared/bots/sharing/bot-older-build-support'
+import { botRequiresDaybreak } from '#shared/bots/sharing/bot-older-build-support'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { collectFolderWorkspaceDiffComments } from '../../../workspaces/catalog/folder-workspace-diff-comments'
 import {
