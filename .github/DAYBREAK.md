@@ -25,13 +25,15 @@ bash .github/scripts/publish-daybreak-local.sh stage RUN_ID
 bash .github/scripts/publish-daybreak-local.sh publish RUN_ID
 ```
 
-On Guandao, use a trusted checkout of the fork's `main` branch. `gh`, `jq`, `unsquashfs`, Python 3, and the local `orca-ide` CLI must be available, and `gh` must be authenticated to GitHub. The update script verifies the owner-published prerelease, successful workflow run and attempt, tag target, pinned PR head, current Daybreak commit, GitHub release asset digests, checksum manifest, and the extracted AppDir's commit and version. It validates an Actions artifact when that artifact is still available, but published assets remain installable after artifact expiration. The published release and its owner remain the durable provenance source.
+On Guandao, the dedicated detached fork-main worktree at `/home/pierce/orca/workspaces/orca/daybreak-updater` supplies a stable entrypoint symlinked as `/home/pierce/.local/bin/orca-daybreak-update`. It checks its own and the updater's bytes against the checked-out Git commit, verifies the fork remote and local `pierce403` login, fetches fork main, and refuses to execute if main has moved beyond that reviewed pin. It never executes freshly fetched code. `rollback` uses the already verified local script without requiring the network. Review a future fork-main change and explicitly repin the dedicated worktree before using a new updater version.
+
+`gh`, `jq`, `unsquashfs`, Python 3, and the local `orca-ide` CLI must be available. The update script verifies the owner-published prerelease, successful workflow run and attempt, immutable tag target, pinned reviewed PR head in the release, GitHub release asset digests, checksum manifest, and the extracted AppDir's commit and version. It validates an Actions artifact when that artifact is still available, but published assets remain installable after artifact expiration or a Daybreak branch rebase. When the branch or PR has advanced, it reports that the selected published release is older while continuing to validate its pinned source and build provenance. The published release and its owner remain the durable provenance source.
 
 ```bash
-bash .github/scripts/daybreak-appimage.sh stage latest
-bash .github/scripts/daybreak-appimage.sh preview latest
-bash .github/scripts/daybreak-appimage.sh update latest
-bash .github/scripts/daybreak-appimage.sh rollback
+/home/pierce/.local/bin/orca-daybreak-update stage latest
+/home/pierce/.local/bin/orca-daybreak-update preview latest
+/home/pierce/.local/bin/orca-daybreak-update update latest
+/home/pierce/.local/bin/orca-daybreak-update rollback
 ```
 
 `stage` downloads, verifies, and extracts an AppDir without changing the normal launcher. `preview` additionally shows the exact cutover and rollback paths. For an isolated dry run, set `DAYBREAK_INSTALL_ROOT` and `DAYBREAK_DAILY_LAUNCHER` to disposable paths and copy the current launcher into the latter path; neither command changes the live app or profile. `update` stages first, then switches the actual `~/.local/bin/orca-daybreak` path used by `orca-ide.desktop` only after the Orca CLI reports no running app and no processes use the installed Daybreak tree. The known original launcher is backed up and can be restored with `rollback`; later updates preserve the prior version for rollback. The replacement launcher runs the extracted AppDir through the same version guard and with no `--user-data-dir` override, so the existing daily profile remains in use. Cutover is intentionally manual and refuses an unrecognized launcher. The stock `~/.local/bin/orca-linux.AppImage` remains untouched. Orca's in-app update feed remains pointed at upstream releases.

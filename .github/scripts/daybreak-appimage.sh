@@ -61,7 +61,7 @@ verify_staged() {
 }
 
 stage() {
-  local tag="$1" release source run_id run source_ref dest temp checksum workflow_sha artifact_id artifact_digest artifact_attempt artifact asset_digest manifest_digest offset metadata version
+  local tag="$1" release source run_id run source_ref dest temp checksum workflow_sha artifact_id artifact_digest artifact_attempt artifact asset_digest manifest_digest offset metadata version current_head pr
   [[ "$tag" =~ ^daybreak-[0-9]+-[0-9a-f]{12}$ ]] || die 'Expected a Daybreak release tag.'
   release="$(gh api "repos/$repo/releases/tags/$tag")" || die 'Release not found.'
   [[ "$(jq -r '.draft' <<<"$release")" == false && "$(jq -r '.prerelease' <<<"$release")" == true ]] || die 'Release is not published as a Daybreak prerelease.'
@@ -83,7 +83,14 @@ stage() {
   if artifact="$(gh api "repos/$repo/actions/artifacts/$artifact_id" 2>/dev/null)"; then
     [[ "$(jq -r '.workflow_run.id' <<<"$artifact")" == "$run_id" && "$(jq -r '.workflow_run.head_sha' <<<"$artifact")" == "$workflow_sha" && "$(jq -r '.name' <<<"$artifact")" == "daybreak-linux-$run_id-$artifact_attempt" && "$(jq -r '.digest' <<<"$artifact")" == "$artifact_digest" ]] || die 'Available build artifact provenance differs from the release.'
   fi
-  [[ "$(gh api "repos/$repo/branches/daybreak" --jq '.commit.sha')" == "$source" ]] || die 'Release is not built from the current Daybreak branch.'
+  current_head="$(gh api "repos/$repo/branches/daybreak" --jq '.commit.sha')" || die 'Cannot check the current Daybreak branch.'
+  if [[ "$current_head" != "$source" ]]; then
+    printf 'Published release %s is older than the current Daybreak branch %s; verified source is %s.\n' "$tag" "$current_head" "$source" >&2
+  fi
+  pr="$(gh api repos/stablyai/orca/pulls/77770)" || die 'Cannot check upstream PR #77770.'
+  if [[ "$(jq -r '.head.sha' <<<"$pr")" != bea712a8872e0ab179fc8b0e3fb9cb34f98ce54d || "$(jq -r '.state' <<<"$pr")" != open ]]; then
+    printf 'Published release %s refers to an earlier PR #77770 head or state; current state=%s head=%s.\n' "$tag" "$(jq -r '.state' <<<"$pr")" "$(jq -r '.head.sha' <<<"$pr")" >&2
+  fi
   [[ "$(jq -r '[.assets[] | select(.name == "orca-linux.AppImage" and .uploader.login == "pierce403") ] | length' <<<"$release")" == 1 ]] || die 'Expected one owner AppImage asset.'
   [[ "$(jq -r '[.assets[] | select(.name == "orca-linux.AppImage.sha256" and .uploader.login == "pierce403") ] | length' <<<"$release")" == 1 ]] || die 'Expected one owner checksum asset.'
   asset_digest="$(jq -r '.assets[] | select(.name == "orca-linux.AppImage") | .digest' <<<"$release")"
