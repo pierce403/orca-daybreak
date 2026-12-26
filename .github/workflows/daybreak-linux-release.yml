@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
-      contents: write
+      contents: read
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       EXPECTED_PR_HEAD: bea712a8872e0ab179fc8b0e3fb9cb34f98ce54d
@@ -87,28 +87,41 @@ jobs:
           ORCA_BUILD_COMMIT: ${{ steps.source.outputs.sha }}
           ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-linux-x64
           ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          UPSTREAM_SHA: ${{ steps.source.outputs.upstream_sha }}
         run: |
+          set -euo pipefail
           pnpm ensure:electron-runtime
           ORCA_LOCAL_BUILD_VERSION="$(node -p "require('./package.json').version")-daybreak.${GITHUB_RUN_NUMBER}" \
             pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage --x64 --publish never
           test -s dist/orca-linux.AppImage
           (cd dist && sha256sum orca-linux.AppImage > orca-linux.AppImage.sha256)
-      - name: Publish checked AppImage
+          jq -n \
+            --arg source_sha "$SOURCE_SHA" \
+            --arg upstream_sha "$UPSTREAM_SHA" \
+            --arg pr_head "$EXPECTED_PR_HEAD" \
+            --arg workflow_sha "$GITHUB_SHA" \
+            --argjson run_id "$GITHUB_RUN_ID" \
+            --argjson run_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{source_sha:$source_sha,upstream_sha:$upstream_sha,pr_head:$pr_head,workflow_sha:$workflow_sha,run_id:$run_id,run_attempt:$run_attempt}' \
+            > dist/daybreak-provenance.json
+      - name: Recheck the source before artifact upload
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
-          UPSTREAM_SHA: ${{ steps.source.outputs.upstream_sha }}
         run: |
           set -euo pipefail
           pr="$(gh api repos/stablyai/orca/pulls/77770)"
           [[ "$(jq -r '.state' <<<"$pr")" == open && "$(jq -r '.head.sha' <<<"$pr")" == "$EXPECTED_PR_HEAD" ]] || { echo '::error::PR changed during build.'; exit 1; }
           remote_sha="$(git ls-remote https://github.com/pierce403/orca-daybreak.git refs/heads/daybreak | cut -f1)"
-          [[ "$remote_sha" == "$SOURCE_SHA" ]] || { echo '::error::Daybreak moved during build; refusing to publish stale assets.'; exit 1; }
-          tag="daybreak-${GITHUB_RUN_ID}-${SOURCE_SHA:0:12}"
-          body="$(printf 'Source-Commit: %s\nUpstream-Commit: %s\nWorkflow-Run: %s\nPR-Head: %s\n' "$SOURCE_SHA" "$UPSTREAM_SHA" "$GITHUB_RUN_ID" "$EXPECTED_PR_HEAD")"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "$tag" --notes "$body" --draft
-          gh release upload "$tag" dist/orca-linux.AppImage dist/orca-linux.AppImage.sha256 --repo "$GITHUB_REPOSITORY"
-          assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
-          for asset in orca-linux.AppImage orca-linux.AppImage.sha256; do
-            grep -qx "$asset" <<<"$assets" || { echo "::error::Missing $asset in draft release."; exit 1; }
-          done
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+          [[ "$remote_sha" == "$SOURCE_SHA" ]] || { echo '::error::Daybreak moved during build; refusing to upload stale assets.'; exit 1; }
+      - name: Upload verified AppImage and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: daybreak-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dist/orca-linux.AppImage
+            dist/orca-linux.AppImage.sha256
+            dist/daybreak-provenance.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

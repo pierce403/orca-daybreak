@@ -44,20 +44,27 @@ latest_tag() {
 }
 
 stage() {
-  local tag="$1" release source run_id run source_ref dest temp checksum
+  local tag="$1" release source run_id run source_ref dest temp checksum workflow_sha artifact_id artifact_digest artifact_attempt artifact
   [[ "$tag" =~ ^daybreak-[0-9]+-[0-9a-f]{12}$ ]] || die 'Expected a Daybreak release tag.'
   release="$(gh api "repos/$repo/releases/tags/$tag")" || die 'Release not found.'
   [[ "$(jq -r '.draft' <<<"$release")" == false && "$(jq -r '.prerelease' <<<"$release")" == true ]] || die 'Release is not published as a Daybreak prerelease.'
-  [[ "$(jq -r '.author.login' <<<"$release")" == 'github-actions[bot]' ]] || die 'Release was not published by GitHub Actions.'
+  [[ "$(jq -r '.author.login' <<<"$release")" == pierce403 ]] || die 'Release was not published by the owner.'
   source="$(jq -r '.body | capture("Source-Commit: (?<sha>[0-9a-f]{40})").sha' <<<"$release")" || die 'Release source commit is missing.'
   run_id="$(jq -r '.body | capture("Workflow-Run: (?<id>[0-9]+)").id' <<<"$release")" || die 'Release workflow run is missing.'
+  workflow_sha="$(jq -r '.body | capture("Workflow-Commit: (?<sha>[0-9a-f]{40})").sha' <<<"$release")" || die 'Release workflow commit is missing.'
+  artifact_id="$(jq -r '.body | capture("Artifact-ID: (?<id>[0-9]+)").id' <<<"$release")" || die 'Release artifact ID is missing.'
+  artifact_digest="$(jq -r '.body | capture("Artifact-Digest: (?<digest>sha256:[0-9a-f]{64})").digest' <<<"$release")" || die 'Release artifact digest is missing.'
+  artifact_attempt="$(jq -r '.body | capture("Artifact-Attempt: (?<attempt>[0-9]+)").attempt' <<<"$release")" || die 'Release artifact attempt is missing.'
+  [[ "$(jq -r '.body | capture("PR-Head: (?<sha>[0-9a-f]{40})").sha' <<<"$release")" == bea712a8872e0ab179fc8b0e3fb9cb34f98ce54d ]] || die 'Release PR head differs from the pinned review.'
   [[ "$tag" == "daybreak-$run_id-${source:0:12}" ]] || die 'Release tag does not match its source and run.'
   [[ "$(jq -r '.target_commitish' <<<"$release")" == "$source" ]] || die 'Release target does not match its source.'
   source_ref="$(gh api "repos/$repo/git/ref/tags/$tag" --jq '.object.sha')" || die 'Release tag is missing.'
   [[ "$source_ref" == "$source" ]] || die 'Release tag does not point to its source commit.'
   run="$(gh api "repos/$repo/actions/runs/$run_id")" || die 'Release workflow run is unavailable.'
   [[ "$(jq -r '.name' <<<"$run")" == 'Release Daybreak Linux AppImage' && "$(jq -r '.event' <<<"$run")" == workflow_dispatch && "$(jq -r '.conclusion' <<<"$run")" == success ]] || die 'Release workflow did not complete successfully.'
-  [[ "$(jq -r '.head_repository.full_name' <<<"$run")" == "$repo" ]] || die 'Release workflow belongs to another repository.'
+  [[ "$(jq -r '.head_repository.full_name' <<<"$run")" == "$repo" && "$(jq -r '.head_sha' <<<"$run")" == "$workflow_sha" && "$(jq -r '.run_attempt' <<<"$run")" == "$artifact_attempt" ]] || die 'Release workflow source or attempt differs.'
+  artifact="$(gh api "repos/$repo/actions/artifacts/$artifact_id")" || die 'Release build artifact is unavailable.'
+  [[ "$(jq -r '.workflow_run.id' <<<"$artifact")" == "$run_id" && "$(jq -r '.workflow_run.head_sha' <<<"$artifact")" == "$workflow_sha" && "$(jq -r '.name' <<<"$artifact")" == "daybreak-linux-$run_id-$artifact_attempt" && "$(jq -r '.digest' <<<"$artifact")" == "$artifact_digest" && "$(jq -r '.expired' <<<"$artifact")" == false ]] || die 'Release artifact provenance differs from the successful workflow.'
   [[ "$(gh api "repos/$repo/branches/daybreak" --jq '.commit.sha')" == "$source" ]] || die 'Release is not built from the current Daybreak branch.'
 
   mkdir -p -m 700 "$root/releases"
