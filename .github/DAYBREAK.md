@@ -25,13 +25,13 @@ bash .github/scripts/publish-daybreak-local.sh stage RUN_ID
 bash .github/scripts/publish-daybreak-local.sh publish RUN_ID
 ```
 
-On Guandao, use a trusted checkout of the fork's `main` branch. `gh` and `jq` must be installed and `gh` must be authenticated to GitHub. The update script verifies the published release, workflow result, tag target, current Daybreak commit, and asset checksum before changing the Daybreak launcher. It never writes the stock `~/.local/bin/orca-linux.AppImage` or Orca's existing profile.
+On Guandao, use a trusted checkout of the fork's `main` branch. `gh`, `jq`, `unsquashfs`, Python 3, and the local `orca-ide` CLI must be available, and `gh` must be authenticated to GitHub. The update script verifies the owner-published prerelease, successful workflow run and attempt, tag target, pinned PR head, current Daybreak commit, GitHub release asset digests, checksum manifest, and the extracted AppDir's commit and version. It validates an Actions artifact when that artifact is still available, but published assets remain installable after artifact expiration. The published release and its owner remain the durable provenance source.
 
 ```bash
 bash .github/scripts/daybreak-appimage.sh stage latest
+bash .github/scripts/daybreak-appimage.sh preview latest
 bash .github/scripts/daybreak-appimage.sh update latest
-bash .github/scripts/daybreak-appimage.sh launch
 bash .github/scripts/daybreak-appimage.sh rollback
 ```
 
-`stage` downloads and verifies without changing the launcher. A dry run can set `DAYBREAK_INSTALL_ROOT` to a new temporary directory and run `stage TAG`; this also checks the owner-published release against the unexpired build artifact and its digest. `update` stages and switches `~/.local/bin/orca-daybreak.AppImage` only while no Orca AppImage is running. `launch` uses a separate profile under `~/.local/opt/orca-daybreak/profile`. `rollback` switches the Daybreak launcher back to the previous staged release; it does not modify either profile. Use the script for Daybreak updates; Orca's in-app update feed remains pointed at upstream releases.
+`stage` downloads, verifies, and extracts an AppDir without changing the normal launcher. `preview` additionally shows the exact cutover and rollback paths. For an isolated dry run, set `DAYBREAK_INSTALL_ROOT` and `DAYBREAK_DAILY_LAUNCHER` to disposable paths and copy the current launcher into the latter path; neither command changes the live app or profile. `update` stages first, then switches the actual `~/.local/bin/orca-daybreak` path used by `orca-ide.desktop` only after the Orca CLI reports no running app and no processes use the installed Daybreak tree. The known original launcher is backed up and can be restored with `rollback`; later updates preserve the prior version for rollback. The replacement launcher runs the extracted AppDir through the same version guard and with no `--user-data-dir` override, so the existing daily profile remains in use. Cutover is intentionally manual and refuses an unrecognized launcher. The stock `~/.local/bin/orca-linux.AppImage` remains untouched. Orca's in-app update feed remains pointed at upstream releases.

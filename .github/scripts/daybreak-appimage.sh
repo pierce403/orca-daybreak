@@ -3,48 +3,65 @@ set -euo pipefail
 
 repo=pierce403/orca-daybreak
 root="${DAYBREAK_INSTALL_ROOT:-$HOME/.local/opt/orca-daybreak}"
-link="${DAYBREAK_LAUNCH_LINK:-$HOME/.local/bin/orca-daybreak.AppImage}"
-profile="$root/profile"
+link="${DAYBREAK_DAILY_LAUNCHER:-$HOME/.local/bin/orca-daybreak}"
+legacy_sha=bf25441f3c0cefa1bdabd13120479bbb7090d61ccec8df9d080f54ebc7e42999
 
 die() {
   echo "$*" >&2
   exit 1
 }
 
-running_app() {
-  python3 - <<'PY'
+[[ "$root" == /* && "$link" == /* ]] || die 'Install root and daily launcher must be absolute paths.'
+
+require_idle() {
+  local status
+  status="$(timeout 8s "$HOME/.local/bin/orca-ide" status --json)" || die 'Cannot inspect Orca work; refusing launcher cutover.'
+  jq -e '.result.app.running == false' <<<"$status" >/dev/null || die 'Orca is running; save and close live work before changing the daily launcher.'
+  python3 - "$root" <<'PY'
 import os
+import sys
 from pathlib import Path
 
+root = Path(sys.argv[1]).resolve()
 for process in Path('/proc').iterdir():
     if not process.name.isdigit() or int(process.name) == os.getpid():
         continue
     try:
+        executable = (process / 'exe').resolve()
         args = (process / 'cmdline').read_bytes().split(b'\0')
     except (OSError, PermissionError):
         continue
-    if not args:
-        continue
-    executable = args[0].decode(errors='replace')
-    if executable.endswith('/orca-linux.AppImage') or '/.mount_orca' in executable:
-        print(f'Orca AppImage process {process.name}: {executable}', file=os.sys.stderr)
-        raise SystemExit(0)
-raise SystemExit(1)
+    paths = [str(executable), *(part.decode(errors='replace') for part in args)]
+    prefixes = (str(root / 'pr-77770-bea712a8872e') + '/', str(root / 'releases') + '/')
+    if any(path.startswith(prefixes) for path in paths):
+        print(f'Orca work still uses the Daybreak installation (PID {process.name}).', file=sys.stderr)
+        raise SystemExit(1)
 PY
-}
-
-require_idle() {
-  if running_app; then
-    die 'An Orca AppImage is running. Close live work before changing the Daybreak launcher.'
-  fi
 }
 
 latest_tag() {
   gh api "repos/$repo/releases?per_page=30" --jq '[.[] | select(.draft == false and .prerelease == true and (.tag_name | startswith("daybreak-")))][0].tag_name // empty'
 }
 
+verify_staged() {
+  local dir="$1" source="$2" asset_digest="$3" manifest_digest="$4" metadata offset file
+  [[ -f "$dir/orca-linux.AppImage" && -f "$dir/orca-linux.AppImage.sha256" && -x "$dir/app/AppRun" && -x "$dir/launcher" ]] || die 'Staged release is incomplete.'
+  [[ "sha256:$(sha256sum "$dir/orca-linux.AppImage" | cut -d' ' -f1)" == "$asset_digest" ]] || die 'Staged AppImage differs from its release asset digest.'
+  [[ "sha256:$(sha256sum "$dir/orca-linux.AppImage.sha256" | cut -d' ' -f1)" == "$manifest_digest" ]] || die 'Staged manifest differs from its release asset digest.'
+  (cd "$dir" && sha256sum --check --status orca-linux.AppImage.sha256) || die 'Staged AppImage checksum mismatch.'
+  metadata="$dir/app/resources/app.asar.unpacked/out/package.json"
+  [[ "$(jq -r '.commit' "$metadata")" == "$source" ]] || die 'Extracted AppDir commit differs from the release source.'
+  [[ "$(jq -r '.version' "$metadata")" == "$(cat "$dir/version")" ]] || die 'Extracted AppDir version differs from its launcher.'
+  offset="$(ORCA_BACKGROUND_LAUNCH=1 "$dir/orca-linux.AppImage" --appimage-offset)" || die 'Cannot inspect the staged AppImage.'
+  [[ "$offset" =~ ^[0-9]+$ ]] || die 'Invalid staged AppImage payload offset.'
+  for file in AppRun resources/app.asar resources/app.asar.unpacked/out/package.json; do
+    [[ "$(unsquashfs -quiet -offset "$offset" -cat "$dir/orca-linux.AppImage" "$file" 2>/dev/null | sha256sum | cut -d' ' -f1)" == "$(sha256sum "$dir/app/$file" | cut -d' ' -f1)" ]] || die "Extracted $file differs from the verified AppImage."
+  done
+  bash -n "$dir/launcher" || die 'Staged launcher has invalid shell syntax.'
+}
+
 stage() {
-  local tag="$1" release source run_id run source_ref dest temp checksum workflow_sha artifact_id artifact_digest artifact_attempt artifact
+  local tag="$1" release source run_id run source_ref dest temp checksum workflow_sha artifact_id artifact_digest artifact_attempt artifact asset_digest manifest_digest offset metadata version
   [[ "$tag" =~ ^daybreak-[0-9]+-[0-9a-f]{12}$ ]] || die 'Expected a Daybreak release tag.'
   release="$(gh api "repos/$repo/releases/tags/$tag")" || die 'Release not found.'
   [[ "$(jq -r '.draft' <<<"$release")" == false && "$(jq -r '.prerelease' <<<"$release")" == true ]] || die 'Release is not published as a Daybreak prerelease.'
@@ -63,15 +80,21 @@ stage() {
   run="$(gh api "repos/$repo/actions/runs/$run_id")" || die 'Release workflow run is unavailable.'
   [[ "$(jq -r '.name' <<<"$run")" == 'Release Daybreak Linux AppImage' && "$(jq -r '.event' <<<"$run")" == workflow_dispatch && "$(jq -r '.conclusion' <<<"$run")" == success ]] || die 'Release workflow did not complete successfully.'
   [[ "$(jq -r '.head_repository.full_name' <<<"$run")" == "$repo" && "$(jq -r '.head_sha' <<<"$run")" == "$workflow_sha" && "$(jq -r '.run_attempt' <<<"$run")" == "$artifact_attempt" ]] || die 'Release workflow source or attempt differs.'
-  artifact="$(gh api "repos/$repo/actions/artifacts/$artifact_id")" || die 'Release build artifact is unavailable.'
-  [[ "$(jq -r '.workflow_run.id' <<<"$artifact")" == "$run_id" && "$(jq -r '.workflow_run.head_sha' <<<"$artifact")" == "$workflow_sha" && "$(jq -r '.name' <<<"$artifact")" == "daybreak-linux-$run_id-$artifact_attempt" && "$(jq -r '.digest' <<<"$artifact")" == "$artifact_digest" && "$(jq -r '.expired' <<<"$artifact")" == false ]] || die 'Release artifact provenance differs from the successful workflow.'
+  if artifact="$(gh api "repos/$repo/actions/artifacts/$artifact_id" 2>/dev/null)"; then
+    [[ "$(jq -r '.workflow_run.id' <<<"$artifact")" == "$run_id" && "$(jq -r '.workflow_run.head_sha' <<<"$artifact")" == "$workflow_sha" && "$(jq -r '.name' <<<"$artifact")" == "daybreak-linux-$run_id-$artifact_attempt" && "$(jq -r '.digest' <<<"$artifact")" == "$artifact_digest" ]] || die 'Available build artifact provenance differs from the release.'
+  fi
   [[ "$(gh api "repos/$repo/branches/daybreak" --jq '.commit.sha')" == "$source" ]] || die 'Release is not built from the current Daybreak branch.'
+  [[ "$(jq -r '[.assets[] | select(.name == "orca-linux.AppImage" and .uploader.login == "pierce403") ] | length' <<<"$release")" == 1 ]] || die 'Expected one owner AppImage asset.'
+  [[ "$(jq -r '[.assets[] | select(.name == "orca-linux.AppImage.sha256" and .uploader.login == "pierce403") ] | length' <<<"$release")" == 1 ]] || die 'Expected one owner checksum asset.'
+  asset_digest="$(jq -r '.assets[] | select(.name == "orca-linux.AppImage") | .digest' <<<"$release")"
+  manifest_digest="$(jq -r '.assets[] | select(.name == "orca-linux.AppImage.sha256") | .digest' <<<"$release")"
+  [[ "$asset_digest" =~ ^sha256:[0-9a-f]{64}$ && "$manifest_digest" =~ ^sha256:[0-9a-f]{64}$ ]] || die 'Release asset digests are invalid.'
 
   mkdir -p -m 700 "$root/releases"
   dest="$root/releases/$tag"
   if [[ -e "$dest" ]]; then
-    (cd "$dest" && sha256sum --check --status orca-linux.AppImage.sha256) || die 'Existing staged AppImage failed its checksum.'
-    printf '%s\n' "$dest/orca-linux.AppImage"
+    verify_staged "$dest" "$source" "$asset_digest" "$manifest_digest"
+    printf '%s\n' "$dest/app/AppRun"
     return
   fi
   temp="$(mktemp -d "$root/releases/.stage.XXXXXXXX")"
@@ -80,59 +103,104 @@ stage() {
   checksum="$(cat "$temp/orca-linux.AppImage.sha256")"
   [[ "$checksum" =~ ^[0-9a-f]{64}[[:space:]][[:space:]]orca-linux\.AppImage$ ]] || die 'Invalid checksum manifest.'
   (cd "$temp" && sha256sum --check --status orca-linux.AppImage.sha256) || die 'AppImage checksum mismatch.'
+  [[ "sha256:$(sha256sum "$temp/orca-linux.AppImage" | cut -d' ' -f1)" == "$asset_digest" ]] || die 'AppImage differs from the published release asset digest.'
+  [[ "sha256:$(sha256sum "$temp/orca-linux.AppImage.sha256" | cut -d' ' -f1)" == "$manifest_digest" ]] || die 'Manifest differs from the published release asset digest.'
   [[ "$(head -c 4 "$temp/orca-linux.AppImage" | od -An -tx1 | tr -d ' \n')" == 7f454c46 ]] || die 'Downloaded asset is not an ELF AppImage.'
+  command -v unsquashfs >/dev/null || die 'unsquashfs is required to preserve the existing extracted AppDir launcher.'
   chmod 755 "$temp/orca-linux.AppImage"
+  offset="$(ORCA_BACKGROUND_LAUNCH=1 "$temp/orca-linux.AppImage" --appimage-offset)" || die 'Cannot read the AppImage payload offset.'
+  [[ "$offset" =~ ^[0-9]+$ ]] || die 'Invalid AppImage payload offset.'
+  unsquashfs -quiet -offset "$offset" -dest "$temp/app" "$temp/orca-linux.AppImage" >/dev/null || die 'Cannot extract the verified AppImage.'
+  metadata="$temp/app/resources/app.asar.unpacked/out/package.json"
+  [[ -x "$temp/app/AppRun" && -f "$metadata" ]] || die 'Extracted AppDir is incomplete.'
+  [[ "$(jq -r '.commit' "$metadata")" == "$source" ]] || die 'Extracted AppDir commit differs from the release source.'
+  version="$(jq -er '.version | select(test("^[0-9A-Za-z.+-]+$"))' "$metadata")" || die 'Extracted AppDir version is invalid.'
+  printf '%s\n' "$version" > "$temp/version"
+  cat > "$temp/launcher" <<'LAUNCHER'
+#!/usr/bin/env bash
+set -euo pipefail
+
+release_dir="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
+expected="$(cat "$release_dir/version")"
+app="$release_dir/app/AppRun"
+status="$(timeout 8s "$HOME/.local/bin/orca-ide" status --json)" || {
+  echo 'Cannot check the current Orca runtime; refusing to launch Daybreak.' >&2
+  exit 1
+}
+if ! python3 -c 'import json,sys; s=json.load(sys.stdin)["result"]; r=s.get("runtime") or {}; running=s["app"]["running"]; version=r.get("appVersion"); sys.exit(0 if not running or version==sys.argv[1] else 1)' "$expected" <<<"$status"; then
+  echo 'Another Orca build is running. Quit it after saving active work, then launch Daybreak again.' >&2
+  exit 1
+fi
+exec env -u APPIMAGE -u APPDIR -u ORCA_CLI_COMMAND "$app" "$@"
+LAUNCHER
+  chmod 755 "$temp/launcher"
+  verify_staged "$temp" "$source" "$asset_digest" "$manifest_digest"
+  chmod -R a-w "$temp/app"
   mv -- "$temp" "$dest"
   trap - RETURN
-  printf '%s\n' "$dest/orca-linux.AppImage"
+  printf '%s\n' "$dest/app/AppRun"
+}
+
+current_launcher() {
+  local target
+  if [[ -L "$link" ]]; then
+    target="$(readlink "$link")"
+    [[ "$target" == "$root/releases/"*/launcher || "$target" == "$root/legacy/orca-daybreak" ]] || die 'Daily launcher points outside managed Daybreak releases.'
+    [[ -f "$target" ]] || die 'Daily launcher target is missing.'
+    printf '%s\n' "$target"
+  elif [[ -f "$link" ]]; then
+    [[ "$(sha256sum "$link" | cut -d' ' -f1)" == "$legacy_sha" ]] || die 'Unrecognized daily launcher; refusing to replace it.'
+    printf '%s\n' "$root/legacy/orca-daybreak"
+  else
+    die 'Normal Orca desktop launcher is missing.'
+  fi
 }
 
 activate() {
   local target="$1" previous temp
+  [[ -x "$target" ]] || die 'Target launcher is missing.'
+  previous="$(current_launcher)"
+  [[ "$previous" != "$target" ]] || die 'That Daybreak launcher is already active.'
   require_idle
-  [[ -f "$root/releases/$target/orca-linux.AppImage" ]] || die 'Stage that release before activation.'
-  mkdir -p "$(dirname "$link")"
-  previous=''
-  if [[ -L "$link" ]]; then
-    previous="$(readlink "$link")"
-    [[ "$previous" == "$root/releases/"*/orca-linux.AppImage ]] || die 'Launcher points outside the Daybreak release directory.'
-  elif [[ -e "$link" ]]; then
-    die 'Launcher exists and is not a symlink.'
+  if [[ ! -L "$link" ]]; then
+    mkdir -p -m 700 "$root/legacy"
+    if [[ -e "$previous" ]]; then
+      cmp -s "$link" "$previous" || die 'Legacy launcher backup differs from the live launcher.'
+    else
+      install -m 755 "$link" "$previous"
+    fi
   fi
   temp="$link.new.$$"
-  ln -s "$root/releases/$target/orca-linux.AppImage" "$temp"
-  mv -Tf "$temp" "$link"
   printf '%s\n' "$previous" > "$root/previous.new.$$"
+  ln -s "$target" "$temp"
+  require_idle
   mv -f "$root/previous.new.$$" "$root/previous"
-  printf 'Activated %s\n' "$target"
+  mv -Tf "$temp" "$link"
+  printf 'Activated normal daily launcher: %s\n' "$target"
 }
 
 case "${1:-}" in
-  stage)
+  stage|preview|update)
     tag="${2:-latest}"
     [[ "$tag" != latest ]] || tag="$(latest_tag)"
-    [[ -n "$tag" ]] || die 'No published Daybreak release exists.'
-    stage "$tag"
-    ;;
-  update)
-    tag="${2:-latest}"
-    [[ "$tag" != latest ]] || tag="$(latest_tag)"
-    [[ -n "$tag" ]] || die 'No published Daybreak release exists.'
-    require_idle
-    stage "$tag" >/dev/null
-    activate "$tag"
+    [[ -n "$tag" ]] || die 'No published Daybreak prerelease exists.'
+    app="$(stage "$tag")"
+    if [[ "$1" == preview ]]; then
+      printf 'Would switch %s to %s\n' "$link" "$root/releases/$tag/launcher"
+      printf 'Current launcher rollback target: %s\n' "$(current_launcher)"
+      printf 'Preserved default daily profile: %s\n' "$HOME/.config/orca"
+      printf 'Verified extracted AppDir: %s\n' "$app"
+    elif [[ "$1" == update ]]; then
+      activate "$root/releases/$tag/launcher"
+    else
+      printf '%s\n' "$app"
+    fi
     ;;
   rollback)
-    require_idle
-    [[ -f "$root/previous" ]] || die 'No previous Daybreak release recorded.'
+    [[ -f "$root/previous" ]] || die 'No previous Daybreak launcher recorded.'
     previous="$(cat "$root/previous")"
-    [[ "$previous" == "$root/releases/"*/orca-linux.AppImage && -f "$previous" ]] || die 'Previous release path is invalid.'
-    activate "$(basename "$(dirname "$previous")")"
+    [[ "$previous" == "$root/releases/"*/launcher || "$previous" == "$root/legacy/orca-daybreak" ]] || die 'Previous launcher path is invalid.'
+    activate "$previous"
     ;;
-  launch)
-    [[ -L "$link" ]] || die 'No active Daybreak AppImage.'
-    mkdir -p -m 700 "$profile"
-    exec "$link" "--user-data-dir=$profile" "${@:2}"
-    ;;
-  *) die 'Usage: daybreak-appimage.sh stage [latest|TAG] | update [latest|TAG] | rollback | launch [APP_ARGS...]' ;;
+  *) die 'Usage: daybreak-appimage.sh stage|preview|update [latest|TAG] | rollback' ;;
 esac

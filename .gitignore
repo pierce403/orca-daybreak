@@ -172,5 +172,6 @@ ci-shards/
 
 .build/preflight-benchmark/
 /.build/windows-native-benchmark/
+/.build/daybreak-*/
 
 .local/static-analysis-research/
