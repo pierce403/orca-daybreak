@@ -2,6 +2,15 @@ name: Release Daybreak Linux AppImage
 
 on:
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Tested Daybreak branch commit
+        required: true
+        type: string
+      upstream_sha:
+        description: Upstream main commit contained by that build
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -20,6 +29,8 @@ jobs:
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       EXPECTED_PR_HEAD: bea712a8872e0ab179fc8b0e3fb9cb34f98ce54d
+      REQUESTED_SOURCE_SHA: ${{ inputs.source_sha }}
+      REQUESTED_UPSTREAM_SHA: ${{ inputs.upstream_sha }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -34,12 +45,16 @@ jobs:
           pr="$(gh api repos/stablyai/orca/pulls/77770)"
           [[ "$(jq -r '.state' <<<"$pr")" == open ]] || { echo '::error::PR #77770 is closed.'; exit 1; }
           [[ "$(jq -r '.head.sha' <<<"$pr")" == "$EXPECTED_PR_HEAD" ]] || { echo '::error::PR #77770 moved; review it before release.'; exit 1; }
+          [[ "$REQUESTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$REQUESTED_UPSTREAM_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo '::error::Release source and upstream commits must be full SHAs.'; exit 1; }
           git remote add upstream https://github.com/stablyai/orca.git
           git fetch --no-tags upstream +refs/heads/main:refs/remotes/upstream/main
           git fetch --no-tags origin +refs/heads/daybreak:refs/remotes/origin/daybreak
           sha="$(git rev-parse refs/remotes/origin/daybreak)"
-          git merge-base --is-ancestor refs/remotes/upstream/main "$sha" || { echo '::error::Daybreak is behind upstream main; sync it before release.'; exit 1; }
+          [[ "$sha" == "$REQUESTED_SOURCE_SHA" ]] || { echo '::error::Daybreak moved after validation; refusing a different source.'; exit 1; }
+          git merge-base --is-ancestor "$REQUESTED_UPSTREAM_SHA" refs/remotes/upstream/main || { echo '::error::The tested upstream commit is not on main.'; exit 1; }
+          git merge-base --is-ancestor "$REQUESTED_UPSTREAM_SHA" "$sha" || { echo '::error::Daybreak does not contain the tested upstream commit.'; exit 1; }
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$REQUESTED_UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
           git switch --detach "$sha"
       - name: Install Linux build dependencies
         run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
@@ -59,6 +74,12 @@ jobs:
       - uses: ./.github/actions/install-mobile-dependencies
       - uses: ./.github/actions/prepare-wayland-clipboard
       - uses: ./.github/actions/build-bun-aot-runtime-asset
+      - name: Typecheck mobile
+        run: pnpm -C mobile typecheck
+      - name: Check changed code
+        env:
+          ORCA_CODE_QUALITY_BASE: ${{ steps.source.outputs.upstream_sha }}
+        run: pnpm check:changed
       - name: Build application
         run: pnpm build:release
       - name: Package AppImage
@@ -75,6 +96,7 @@ jobs:
       - name: Publish checked AppImage
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          UPSTREAM_SHA: ${{ steps.source.outputs.upstream_sha }}
         run: |
           set -euo pipefail
           pr="$(gh api repos/stablyai/orca/pulls/77770)"
@@ -82,7 +104,7 @@ jobs:
           remote_sha="$(git ls-remote https://github.com/pierce403/orca-daybreak.git refs/heads/daybreak | cut -f1)"
           [[ "$remote_sha" == "$SOURCE_SHA" ]] || { echo '::error::Daybreak moved during build; refusing to publish stale assets.'; exit 1; }
           tag="daybreak-${GITHUB_RUN_ID}-${SOURCE_SHA:0:12}"
-          body="$(printf 'Source-Commit: %s\nWorkflow-Run: %s\nPR-Head: %s\n' "$SOURCE_SHA" "$GITHUB_RUN_ID" "$EXPECTED_PR_HEAD")"
+          body="$(printf 'Source-Commit: %s\nUpstream-Commit: %s\nWorkflow-Run: %s\nPR-Head: %s\n' "$SOURCE_SHA" "$UPSTREAM_SHA" "$GITHUB_RUN_ID" "$EXPECTED_PR_HEAD")"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "$tag" --notes "$body" --draft
           gh release upload "$tag" dist/orca-linux.AppImage dist/orca-linux.AppImage.sha256 --repo "$GITHUB_REPOSITORY"
           assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"

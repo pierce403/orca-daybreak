@@ -38,9 +38,4 @@ after="$(git rev-list --count refs/remotes/upstream/main..HEAD)"
 git merge-base --is-ancestor refs/remotes/upstream/main HEAD || die 'Rebase result does not contain upstream main.'
 check_pr
 
-if [[ "$(git rev-parse HEAD)" == "$old_head" ]]; then
-  echo 'Daybreak already contains upstream main.'
-  exit 0
-fi
-
-git push --force-with-lease="refs/heads/daybreak:$old_head" origin HEAD:refs/heads/daybreak
+echo "Checked Daybreak $(git rev-parse HEAD) against upstream $(git rev-parse refs/remotes/upstream/main); remote daybreak remains $old_head."

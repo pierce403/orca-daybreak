@@ -1,4 +1,4 @@
-name: Sync Daybreak fork
+name: Check Daybreak rebase and build
 
 on:
   schedule:
@@ -9,23 +9,50 @@ permissions:
   contents: read
 
 concurrency:
-  group: daybreak-sync
+  group: daybreak-check
   cancel-in-progress: false
 
 jobs:
-  rebase:
+  check:
     if: github.repository == 'pierce403/orca-daybreak' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 120
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          persist-credentials: true
-      - name: Rebase the fork branch
+          persist-credentials: false
+      - name: Check the fork rebase without pushing
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_PR_HEAD: bea712a8872e0ab179fc8b0e3fb9cb34f98ce54d
-        run: bash .github/scripts/sync-daybreak.sh
+        run: bash .github/scripts/check-daybreak-rebase.sh
+      - name: Install Linux build dependencies
+        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Use external node-gyp
+        run: |
+          npm install -g node-gyp@11.5.0
+          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        run: bash .github/scripts/install-desktop-dependencies.sh
+      - uses: ./.github/actions/install-mobile-dependencies
+      - uses: ./.github/actions/prepare-wayland-clipboard
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+      - name: Check changed code
+        env:
+          ORCA_CODE_QUALITY_BASE: upstream/main
+          ORCA_BACKGROUND_LAUNCH: '1'
+        run: pnpm check:changed
+      - name: Build Linux desktop and mobile web
+        env:
+          ORCA_BACKGROUND_LAUNCH: '1'
+        run: pnpm build:release
