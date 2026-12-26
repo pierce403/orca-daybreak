@@ -1,0 +1,92 @@
+name: Release Daybreak Linux AppImage
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daybreak-linux-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'pierce403/orca-daybreak' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      EXPECTED_PR_HEAD: bea712a8872e0ab179fc8b0e3fb9cb34f98ce54d
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select a rebased Daybreak commit
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr="$(gh api repos/stablyai/orca/pulls/77770)"
+          [[ "$(jq -r '.state' <<<"$pr")" == open ]] || { echo '::error::PR #77770 is closed.'; exit 1; }
+          [[ "$(jq -r '.head.sha' <<<"$pr")" == "$EXPECTED_PR_HEAD" ]] || { echo '::error::PR #77770 moved; review it before release.'; exit 1; }
+          git remote add upstream https://github.com/stablyai/orca.git
+          git fetch --no-tags upstream +refs/heads/main:refs/remotes/upstream/main
+          git fetch --no-tags origin +refs/heads/daybreak:refs/remotes/origin/daybreak
+          sha="$(git rev-parse refs/remotes/origin/daybreak)"
+          git merge-base --is-ancestor refs/remotes/upstream/main "$sha" || { echo '::error::Daybreak is behind upstream main; sync it before release.'; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          git switch --detach "$sha"
+      - name: Install Linux build dependencies
+        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Use external node-gyp
+        run: |
+          npm install -g node-gyp@11.5.0
+          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        run: bash .github/scripts/install-desktop-dependencies.sh
+      - uses: ./.github/actions/install-mobile-dependencies
+      - uses: ./.github/actions/prepare-wayland-clipboard
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+      - name: Build application
+        run: pnpm build:release
+      - name: Package AppImage
+        env:
+          ORCA_BUILD_COMMIT: ${{ steps.source.outputs.sha }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-linux-x64
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+        run: |
+          pnpm ensure:electron-runtime
+          ORCA_LOCAL_BUILD_VERSION="$(node -p "require('./package.json').version")-daybreak.${GITHUB_RUN_NUMBER}" \
+            pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage --x64 --publish never
+          test -s dist/orca-linux.AppImage
+          (cd dist && sha256sum orca-linux.AppImage > orca-linux.AppImage.sha256)
+      - name: Publish checked AppImage
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          pr="$(gh api repos/stablyai/orca/pulls/77770)"
+          [[ "$(jq -r '.state' <<<"$pr")" == open && "$(jq -r '.head.sha' <<<"$pr")" == "$EXPECTED_PR_HEAD" ]] || { echo '::error::PR changed during build.'; exit 1; }
+          remote_sha="$(git ls-remote https://github.com/pierce403/orca-daybreak.git refs/heads/daybreak | cut -f1)"
+          [[ "$remote_sha" == "$SOURCE_SHA" ]] || { echo '::error::Daybreak moved during build; refusing to publish stale assets.'; exit 1; }
+          tag="daybreak-${GITHUB_RUN_ID}-${SOURCE_SHA:0:12}"
+          body="$(printf 'Source-Commit: %s\nWorkflow-Run: %s\nPR-Head: %s\n' "$SOURCE_SHA" "$GITHUB_RUN_ID" "$EXPECTED_PR_HEAD")"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "$tag" --notes "$body" --draft
+          gh release upload "$tag" dist/orca-linux.AppImage dist/orca-linux.AppImage.sha256 --repo "$GITHUB_REPOSITORY"
+          assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          for asset in orca-linux.AppImage orca-linux.AppImage.sha256; do
+            grep -qx "$asset" <<<"$assets" || { echo "::error::Missing $asset in draft release."; exit 1; }
+          done
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease

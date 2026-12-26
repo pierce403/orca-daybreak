@@ -1,0 +1,31 @@
+name: Sync Daybreak fork
+
+on:
+  schedule:
+    - cron: '17 11 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daybreak-sync
+  cancel-in-progress: false
+
+jobs:
+  rebase:
+    if: github.repository == 'pierce403/orca-daybreak' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Rebase the fork branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_PR_HEAD: bea712a8872e0ab179fc8b0e3fb9cb34f98ce54d
+        run: bash .github/scripts/sync-daybreak.sh
