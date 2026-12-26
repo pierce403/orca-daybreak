@@ -165,10 +165,10 @@ async function coldBotKickoff(
   const saved = { model: MODEL, effort: 'minimal' }
   const { host, sent } = await codexHost(null, saved)
   const activeTurnIds = new Set<string>()
-  const runningHost = {
+  const runningHost: CodexTurnHost = {
     ...host,
     activeTurnIds,
-    admittedProgram: undefined as CodexTurnHost['admittedProgram']
+    admittedProgram: undefined
   }
   const request = host.connection.request
   host.connection.request = async (method, params) => {
