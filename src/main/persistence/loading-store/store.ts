@@ -37,6 +37,8 @@ export class Store {
   readonly profileBornThisLoad: boolean
   readonly runDurableMutation: RunDurableMutationFn
   private readonly runtime: StoreRuntimeState
+  private readonly pendingBotUpdateReleases = new Set<() => Promise<void>>()
+  private botUpdateRetryUnsubscribe?: () => void
 
   constructor(options: StoreOptions = {}) {
     assertStoreOptions(options)
@@ -243,6 +245,25 @@ export class Store {
     this.parts.bots.getBotsIncludingPending(...args)
   readonly saveBot: Bots['saveBot'] = (...args) => this.parts.bots.saveBot(...args)
   readonly removeBot: Bots['removeBot'] = (...args) => this.parts.bots.removeBot(...args)
+  readonly beforeBotUpdate: Bots['beforeBotUpdate'] = (...args) =>
+    this.parts.bots.beforeBotUpdate(...args)
+  readonly prepareBotUpdate = (
+    previous: Parameters<Bots['prepareBotUpdate']>[0],
+    next: Parameters<Bots['prepareBotUpdate']>[1]
+  ) =>
+    this.parts.bots.prepareBotUpdate(previous, next)?.then((release) => async (durable: boolean) => {
+      if (durable) {
+        await release()
+      } else {
+        this.pendingBotUpdateReleases.add(release)
+        this.botUpdateRetryUnsubscribe ??= this.onStateWritten(() => {
+          queueMicrotask(() => {
+            void this.flushPendingOrThrowAsync({ trackedOnly: true }).catch(() => undefined)
+          })
+        })
+        void this.flushPendingOrThrowAsync({ trackedOnly: true }).catch(() => undefined)
+      }
+    })
   readonly saveBotOfferDraft: Bots['saveBotOfferDraft'] = (...args) =>
     this.parts.bots.saveBotOfferDraft(...args)
 
@@ -292,8 +313,17 @@ export class Store {
     this.parts.flushBarriers.flushAsync(...args)
   readonly flushPendingAsync: FlushBarriers['flushPendingAsync'] = (...args) =>
     this.parts.flushBarriers.flushPendingAsync(...args)
-  readonly flushPendingOrThrowAsync: FlushBarriers['flushPendingOrThrowAsync'] = (...args) =>
-    this.parts.flushBarriers.flushPendingOrThrowAsync(...args)
+  readonly flushPendingOrThrowAsync: FlushBarriers['flushPendingOrThrowAsync'] = async (...args) => {
+    await this.parts.flushBarriers.flushPendingOrThrowAsync(...args)
+    for (const release of this.pendingBotUpdateReleases) {
+      await release()
+      this.pendingBotUpdateReleases.delete(release)
+    }
+    if (this.pendingBotUpdateReleases.size === 0) {
+      this.botUpdateRetryUnsubscribe?.()
+      this.botUpdateRetryUnsubscribe = undefined
+    }
+  }
   readonly flushFinalOrThrowAsync: FlushBarriers['flushFinalOrThrowAsync'] = (...args) =>
     this.parts.flushBarriers.flushFinalOrThrowAsync(...args)
   readonly markQuitPending: FlushBarriers['markQuitPending'] = (...args) =>

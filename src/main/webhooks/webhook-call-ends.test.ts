@@ -21,7 +21,7 @@ function launch(cloudTakes = true) {
   const ledger = new WebhookHostLedger(
     folder,
     () => 'ada',
-    () => new Set()
+    () => new Map()
   )
   const ends = new WebhookCallEnds(ledger)
   const sent: ConnectorAck[] = []

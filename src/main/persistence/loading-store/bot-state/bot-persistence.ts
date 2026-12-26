@@ -67,8 +67,10 @@ function sameSnapshot<T>(
   return source.every((entry, index) => entry === snapshot[index])
 }
 
+type PrepareBotUpdate = (previous: Bot, next: Bot) => Promise<() => Promise<void>> | undefined
 export class BotPersistence {
   private cached: CachedBots | null = null
+  private beforeUpdate?: PrepareBotUpdate
 
   constructor(
     private readonly runtime: BotRuntime,
@@ -210,6 +212,20 @@ export class BotPersistence {
         ordered
       }
     }
+  }
+
+  /** A host may need to protect a related record before changing a bot's saved launch. */
+  beforeBotUpdate(prepare: PrepareBotUpdate): () => void {
+    this.beforeUpdate = prepare
+    return () => {
+      if (this.beforeUpdate === prepare) {
+        this.beforeUpdate = undefined
+      }
+    }
+  }
+
+  prepareBotUpdate(previous: Bot, next: Bot): ReturnType<PrepareBotUpdate> {
+    return this.beforeUpdate?.(previous, next)
   }
 
   /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the

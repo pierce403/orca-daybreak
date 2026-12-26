@@ -99,7 +99,10 @@ export function structuredAgentSessionComposerSnapshot(
   snapshot: SessionOptionDescriptor[],
   switchingAgent: boolean
 ): SessionOptionDescriptor[] {
-  return switchingAgent && snapshot.some((entry) => entry.id === 'interactionMode')
-    ? snapshot.filter((entry) => entry.id !== 'interactionMode')
+  return switchingAgent &&
+    snapshot.some((entry) => entry.id === 'interactionMode' || entry.id === 'cyberAccessProgram')
+    ? snapshot.filter(
+        (entry) => entry.id !== 'interactionMode' && entry.id !== 'cyberAccessProgram'
+      )
     : snapshot
 }
