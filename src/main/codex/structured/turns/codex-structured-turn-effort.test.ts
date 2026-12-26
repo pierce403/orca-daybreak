@@ -159,29 +159,33 @@ it('installs the model default for work that starts without a turn, and remember
   expect(session.appliedTurnInputOptions.effort).toBe('minimal')
 })
 
-async function coldBotKickoff(listModels: (activeTurnIds: Set<string>) => unknown) {
+async function coldBotKickoff(
+  listModels: (activeTurnIds: Set<string>, host: CodexTurnHost) => unknown
+) {
   const saved = { model: MODEL, effort: 'minimal' }
   const { host, sent } = await codexHost(null, saved)
   const activeTurnIds = new Set<string>()
+  const runningHost = {
+    ...host,
+    activeTurnIds,
+    admittedProgram: undefined as CodexTurnHost['admittedProgram']
+  }
   const request = host.connection.request
   host.connection.request = async (method, params) => {
     const answer = await request(method, params)
-    return method === 'model/list' ? listModels(activeTurnIds) : answer
+    return method === 'model/list' ? listModels(activeTurnIds, runningHost) : answer
   }
-  await startCodexTurn(
-    { ...host, activeTurnIds },
-    {
-      clientMessageId: 'kickoff',
-      body: {
-        kind: 'message',
-        role: 'user',
-        origin: 'bot-created',
-        blocks: [{ type: 'text', text: 'go' }]
-      },
-      executionOptions: saved,
-      turnOptions: compileCodexMessageOptions(captureCodexMessageCompilerInputs(host), saved)
-    }
-  )
+  await startCodexTurn(runningHost, {
+    clientMessageId: 'kickoff',
+    body: {
+      kind: 'message',
+      role: 'user',
+      origin: 'bot-created',
+      blocks: [{ type: 'text', text: 'go' }]
+    },
+    executionOptions: saved,
+    turnOptions: compileCodexMessageOptions(captureCodexMessageCompilerInputs(host), saved)
+  })
   expect(Object.fromEntries(host.options)).toEqual(saved)
   return sent
 }
@@ -207,9 +211,10 @@ it.each([
   })
 })
 
-it('steers a bot kickoff into a turn that opens while a cold host lists its models', async () => {
-  const sent = await coldBotKickoff((activeTurnIds) => {
+it('steers a bot kickoff into a known turn that opens while a cold host lists its models', async () => {
+  const sent = await coldBotKickoff((activeTurnIds, host) => {
     activeTurnIds.add('turn')
+    host.admittedProgram = { turnId: 'turn', program: 'standard' }
     return { data: [] }
   })
 

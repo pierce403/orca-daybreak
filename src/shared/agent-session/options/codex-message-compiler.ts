@@ -143,7 +143,9 @@ export function codexMessageInputOptions(
       inheritedTier === 'priority' || inheritedTier === 'fast' ? inheritedTier : applied.serviceTier
     next.serviceTier = legacy === 'fast' && (tier === 'priority' || tier === 'fast') ? tier : legacy
   }
-  next.cyberAccessProgram = codexCyberAccessProgram(choices.cyberAccessProgram)
+  if (choices.cyberAccessProgram === undefined && inherited.cyberAccessProgram === 'daybreakBlue') {
+    next.cyberAccessProgram = 'standard'
+  }
   return next
 }
 
@@ -184,7 +186,7 @@ export function structuredMessageSteeringOptionsDiffer(
   )
   return CODEX_MESSAGE_CONTROL_KEYS.some((key) =>
     key === 'cyberAccessProgram'
-      ? codexCyberAccessProgram(active[key]) !== next[key]
+      ? codexCyberAccessProgram(active[key]) !== codexCyberAccessProgram(next[key])
       : active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]
   )
 }
