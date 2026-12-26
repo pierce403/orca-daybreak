@@ -11,6 +11,7 @@ import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/Re
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
+import { DaybreakIcon } from './icons/DaybreakIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { AgentMenuLoadingRows } from './launch-menu/AgentMenuLoadingRows'
@@ -25,7 +26,7 @@ import type { AgentLaunchDefaultsFields } from './launch-setup/AgentLaunchDefaul
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
-import { rememberPickedAgentModel } from './agent-launch-setup-state'
+import { agentLaunchDaybreakActive, rememberPickedAgentModel } from './agent-launch-setup-state'
 import { useAgentLaunchPickerFieldText } from './launch-picker/use-agent-launch-picker-field-text'
 import { useAgentLaunchPickerInventory } from './use-agent-launch-picker-inventory'
 import { closedAgentPickerReads } from './picker-catalog/use-closed-agent-picker-inventory'
@@ -317,6 +318,7 @@ export const AgentLaunchPicker = memo(
         chosenOnly: !LaunchDefaultsFields && !suppliedEntries && (chip ? 'options' : true)
       }
     )
+    const daybreak = !triggerLabel && agentLaunchDaybreakActive(entry, draft)
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
     const searchable = setupDisabled || entries.length > 0
@@ -349,13 +351,22 @@ export const AgentLaunchPicker = memo(
           <AgentLaunchPickerTrigger
             triggerRef={trigger}
             chip={chip}
-            triggerName={spokenName}
+            triggerName={
+              daybreak
+                ? `${spokenName}, ${t('components.native-chat.daybreak.on', 'Daybreak Blue is on')}`
+                : spokenName
+            }
             disabled={disabled}
             open={open}
             settled={settled || !!getPendingEntries}
             icon={
               triggerIcon ??
-              (agent ? <AgentVariantIcon agent={agent} size={chip ? 12 : 14} /> : null)
+              (agent ? (
+                <>
+                  <AgentVariantIcon agent={agent} size={chip ? 12 : 14} />
+                  {daybreak ? <DaybreakIcon aria-hidden className="size-3.5 shrink-0" /> : null}
+                </>
+              ) : null)
             }
             label={label}
             detail={detail}

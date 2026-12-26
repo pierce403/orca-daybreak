@@ -109,6 +109,7 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   ),
   botsNewerAgents: notApplicableDisposition(62, 'Bots on newer agents; same as bots.'),
   botsOverLimits: notApplicableDisposition(62, 'Bots with long lists; same as bots.'),
+  botsRequiringDaybreak: notApplicableDisposition(62, 'Daybreak bots stay with their host.'),
   botsUnreadable: notApplicableDisposition(62, 'Unreadable bot records stay with their host.'),
   botOrder: notApplicableDisposition(62, 'Bot order; same as bots.'),
   botShares: notApplicableDisposition(62, "Each bot's shares; same as bots."),

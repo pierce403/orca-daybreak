@@ -7,6 +7,7 @@ import {
   codexMessageInputOptions,
   compileCodexMessageOptions
 } from '#shared/agent-session/options/codex-message-compiler'
+import { checkedDaybreakModel, verifyCodexDaybreakModel } from './codex-daybreak-turn'
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -107,6 +108,8 @@ export async function startCodexTurn(
   let inputChoices: Readonly<Record<string, string | undefined>> = {}
   let requestControls: Record<string, string> = {}
   let replacementEffort: string | undefined
+  const turnChoices = () => input.turnOptions ?? Object.fromEntries(host.options)
+  let verifiedBlueModel: string | undefined
   let enqueued = false
   let discardSettingsAttempt: (() => void) | undefined
   const enqueue = (
@@ -126,9 +129,10 @@ export async function startCodexTurn(
     }
     previousApplied = host.appliedTurnOptions
     previousInput = host.appliedTurnInputOptions
-    inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
+    const choices = turnChoices()
+    const blueModel = checkedDaybreakModel(host, choices, verifiedBlueModel)
+    inputChoices = input.executionOptions ?? choices
     previousOptions = input.turnOptions ? new Map(host.options) : null
-    const choices = input.turnOptions ?? Object.fromEntries(host.options)
     if (input.turnOptions) {
       host.options.clear()
       for (const [key, value] of Object.entries(
@@ -140,7 +144,8 @@ export async function startCodexTurn(
     const compilerInputs = captureCodexMessageCompilerInputs(host, kickoffModels)
     requested = {
       interactionMode: 'default',
-      ...compileCodexMessageOptions(compilerInputs, choices)
+      ...compileCodexMessageOptions(compilerInputs, choices),
+      ...(blueModel ? { model: blueModel } : {})
     }
     const model = requested.model ?? previousApplied?.model ?? host.reportedOptions?.model
     const sentModel = codexTurnModel(host, model)
@@ -247,6 +252,10 @@ export async function startCodexTurn(
   }
   let answer: unknown
   try {
+    const choices = turnChoices()
+    if (choices.cyberAccessProgram === 'daybreakBlue') {
+      verifiedBlueModel = await verifyCodexDaybreakModel(host, choices, input.signal)
+    }
     answer = await admitCodexTurnPermission(host, input.admitFreshInput, enqueue, input.signal)
   } catch (error) {
     if (!enqueued) {
@@ -266,6 +275,12 @@ export async function startCodexTurn(
     }
     throw error
   }
+  const turnId = readCodexTurnId(answer)
+  const blue = requested.cyberAccessProgram === 'daybreakBlue'
+  if (turnId) {
+    host.admittedProgram = { turnId, program: blue ? 'daybreakBlue' : 'standard' }
+  }
+  host.recordDaybreak?.(blue)
   host.appliedTurnOptions = {
     ...retainedApplied,
     ...requested,
@@ -281,7 +296,7 @@ export async function startCodexTurn(
     },
     requested
   )
-  return { turnId: readCodexTurnId(answer), via: 'start' }
+  return { turnId, via: 'start' }
 }
 
 /** Replies establish admission; exact echoes establish identity. Timeouts cannot disprove delivery. */

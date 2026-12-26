@@ -132,6 +132,7 @@ export type RuntimeStore = {
   saveBot: Store['saveBot']
   removeBot: Store['removeBot']
   saveBotOfferDraft: Store['saveBotOfferDraft']
+  prepareBotUpdate?: Store['prepareBotUpdate']
   getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
     terminalEqualizeSplits?: boolean
     terminalEqualizeSplitsNoticePending?: boolean

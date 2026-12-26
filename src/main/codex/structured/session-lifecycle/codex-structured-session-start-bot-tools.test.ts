@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openCodexStructuredSession } from './codex-structured-session-start'
+import { readCodexMessageSteeringInputs } from '../turns/codex-structured-message-options'
+import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
 
 type Context = Parameters<typeof openCodexStructuredSession>[0]
 type Call = {
@@ -254,3 +256,25 @@ it.each([
   const opened = await openCodexStructuredSession(start, openInput)
   expect(opened.promptAfterCompaction).toBe(restores ? 'opening-or-launch' : undefined)
 })
+
+it('holds inputs for an active turn without a matching start reply on this acquisition', async () => {
+  const server = codexAppServer({})
+  const { start, openInput } = context(server.connection, 'thread-old')
+  await openCodexStructuredSession(start, openInput)
+  const session = start.sessions.get('s1')!
+  session.activeTurnIds?.add('running')
+  const steering = readCodexMessageSteeringInputs(session, {
+    fence: 1,
+    acquisitionGeneration: 'g7'
+  })
+  expect(structuredMessageSteeringOptionsDiffer(steering, { cyberAccessProgram: 'standard' })).toBe(
+    true
+  )
+  session.admittedProgram = { turnId: 'running', program: 'daybreakBlue' }
+  const known = readCodexMessageSteeringInputs(session, { fence: 1, acquisitionGeneration: 'g7' })
+  expect(
+    structuredMessageSteeringOptionsDiffer(known, { cyberAccessProgram: 'daybreakBlue' })
+  ).toBe(false)
+  expect(structuredMessageSteeringOptionsDiffer(known, { cyberAccessProgram: 'standard' })).toBe(
+    true
+  )

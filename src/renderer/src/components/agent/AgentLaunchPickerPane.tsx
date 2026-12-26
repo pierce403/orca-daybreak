@@ -195,7 +195,8 @@ function BuiltInPickerPane(
     draftScope: props.draftScope,
     mode: 'select',
     open: true,
-    discardOnUnmount: browsing
+    // Reopening a bot must use the saved selection, including a reset to Chat default.
+    discardOnUnmount: browsing || Boolean(entry.keptSetup)
   })
   // Show and edit the selection the composer shows; it already carries an in-flight pick.
   const settled =
@@ -245,6 +246,7 @@ function BuiltInPickerPane(
       browsing={browsing || props.unpicked}
       draft={settled ?? setup.draft}
       getDraft={getEditDraft}
+      effortDefault={props.effortDefault ?? !(entry.keptSetup && entry.agent === 'codex')}
       search={{
         ...props.search,
         onPick: (result, close) => {

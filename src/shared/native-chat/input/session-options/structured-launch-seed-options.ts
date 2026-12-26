@@ -6,13 +6,19 @@ import {
 } from '../../../agent-session/options/selection/structured-agent-session-option-codec'
 
 /** Canonical values seed through the existing durable string record; the codec
- *  is the only boundary that represents the boolean Fast and Ultracode preferences as text. */
-export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
+ *  is the only boundary that represents boolean Fast and Ultracode preferences as text. */
+export const STRUCTURED_REMEMBERED_OPTION_IDS = [
   'model',
   'effort',
   'ultracode',
   'fastMode',
   'serviceTier'
+] as const
+
+/** A bot can explicitly seed Daybreak, but one chat must never turn it on for the next. */
+export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
+  ...STRUCTURED_REMEMBERED_OPTION_IDS,
+  'cyberAccessProgram'
 ] as const
 
 /** What a launch may hold and a create may seed; the permission mode never rewrites the selection. */

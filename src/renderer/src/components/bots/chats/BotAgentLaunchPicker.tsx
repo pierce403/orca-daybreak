@@ -393,13 +393,26 @@ function BotAgentLaunchPickerInner({
       }
     }
   }
+  const showBlueChoice =
+    !menuOpen &&
+    !chatDefault?.chosen &&
+    !inherit?.chosen &&
+    value.agent === 'codex' &&
+    value.launch?.options?.cyberAccessProgram === 'daybreakBlue'
+  const inventory = useMemo(
+    () =>
+      showBlueChoice && model.state === 'settled'
+        ? { ...model, rows: model.rows.filter((row) => row.agent === 'codex') }
+        : model,
+    [model, showBlueChoice]
+  )
   const { entries: observed, customModels } = useChatAgentPickerInventory(
     worktreeId,
-    model,
-    menuOpen,
+    inventory,
+    menuOpen || showBlueChoice,
     value.agent,
     customAgents.filter((agent) => offered.has(agent)),
-    catalogAgent
+    catalogAgent ?? (showBlueChoice ? 'codex' : undefined)
   )
   const { entries, draftForEntry } = useBotAgentPickerEntries({
     observed,
@@ -489,7 +502,7 @@ function BotAgentLaunchPickerInner({
     <div className="flex min-w-0 flex-col gap-1">
       <AgentLaunchPicker
         model={model}
-        variant={variant}
+        variant={variant ?? 'switcher'}
         entries={entries}
         defaultModelLabel={hintedModel?.label}
         {...(custom

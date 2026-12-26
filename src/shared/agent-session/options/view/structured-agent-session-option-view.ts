@@ -1,3 +1,4 @@
+import { AGENT_SESSION_INPUT_OPTION_IDS } from '../protocol/agent-session-options-result'
 import { structuredLaunchRequestedOptions } from '../../../native-chat/input/session-options/native-chat-session-option-defaults'
 import {
   commitStructuredAgentSessionOption,
@@ -270,23 +271,17 @@ export function structuredAgentSessionSendSelection(
     : undefined
 }
 
-const MESSAGE_SELECTION_OPTION_IDS = [
-  'model',
-  'effort',
-  'ultracode',
-  'fastMode',
-  'serviceTier',
-  'interactionMode'
-] as const
-
 /** Exact capture uses accepted origins; absent metadata keeps the older host contract. */
 export function structuredAgentSessionMessageSelection(
   view: StructuredAgentSessionOptionState
 ): Record<string, string> {
   const selection: Record<string, string> = {}
   const snapshot = structuredAgentSessionOptionSnapshot(view)
-  for (const id of MESSAGE_SELECTION_OPTION_IDS) {
+  for (const id of AGENT_SESSION_INPUT_OPTION_IDS) {
     const descriptor = snapshot.find((entry) => entry.id === id)
+    if (id === 'cyberAccessProgram' && (view.record.agent !== 'codex' || !descriptor)) {
+      continue
+    }
     if (view.acceptedInputSources !== undefined) {
       if (!view.acceptedInputSources[id]) {
         continue
@@ -298,7 +293,9 @@ export function structuredAgentSessionMessageSelection(
     ) {
       continue
     }
+    // A masked Daybreak control must not silently downgrade accepted input before host verification.
     const raw =
+      id === 'cyberAccessProgram' ||
       (id === 'effort' && view.acceptedInputSources !== undefined) ||
       (view.record.agent === 'pi' && (id === 'model' || id === 'effort'))
         ? view.record.values[id]?.value
@@ -340,7 +337,7 @@ export function structuredAgentSessionMessageSendControl(
     return { selection }
   }
   const picked: Record<string, string> = {}
-  for (const id of MESSAGE_SELECTION_OPTION_IDS) {
+  for (const id of AGENT_SESSION_INPUT_OPTION_IDS) {
     if (view.acceptedInputSources?.[id] === 'picked' && selection[id] !== undefined) {
       picked[id] = selection[id]
     }

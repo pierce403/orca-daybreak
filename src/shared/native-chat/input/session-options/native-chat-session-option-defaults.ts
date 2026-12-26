@@ -24,6 +24,7 @@ import { isCodexProviderModelId } from '../../../agent-session/options/model-cat
 import {
   STRUCTURED_LAUNCH_OPTION_IDS,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS,
+  STRUCTURED_REMEMBERED_OPTION_IDS,
   narrowStructuredLaunchSeedOptions,
   parseStructuredLaunchSeedOptions
 } from './structured-launch-seed-options'
@@ -31,6 +32,7 @@ import {
 export {
   STRUCTURED_LAUNCH_OPTION_IDS,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS,
+  STRUCTURED_REMEMBERED_OPTION_IDS,
   narrowStructuredLaunchSeedOptions,
   parseStructuredLaunchSeedOptions
 }

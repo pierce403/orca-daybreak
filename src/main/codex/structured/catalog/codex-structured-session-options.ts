@@ -117,6 +117,12 @@ function applyValidatedCodexStructuredSessionOption(
       : requestedValue
   if (key === 'model') {
     codexThreadModel(value, session.selectedModelProvider)
+    if (
+      (session.options.get('model') ?? session.reportedOptions.model) !== value &&
+      session.options.get('cyberAccessProgram') === 'daybreakBlue'
+    ) {
+      session.options.set('cyberAccessProgram', 'standard')
+    }
   }
   session.options.set(key, value)
   return Object.fromEntries(session.options)

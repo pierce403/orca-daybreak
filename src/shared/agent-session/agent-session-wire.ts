@@ -1,3 +1,4 @@
+import type { AgentSessionSavedOptionFields } from './options/protocol/agent-session-options-result'
 import type { StructuredAgentSessionBotRequest } from './requests/structured-agent-session-bot-request'
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
 import type { AgentSessionNamingError } from './conversation-naming/agent-session-naming-error'
@@ -357,7 +358,8 @@ export type AgentSessionStatusSummary = {
   /** When a person last sent a message, queued ones included. Zero means none. Older hosts omit it. */
   personSentAt?: number
 } & AgentSessionHostExecutionFields &
-  AgentSessionStatusPermissionFields
+  AgentSessionStatusPermissionFields &
+  AgentSessionSavedOptionFields
 
 export type AgentSessionConversationName = {
   sessionId: string

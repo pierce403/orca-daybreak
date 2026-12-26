@@ -63,6 +63,11 @@ export function readCodexMessageSteeringInputs(
   ) {
     return { kind: 'codex-unavailable' }
   }
+  const running = session.activeTurnIds && [...session.activeTurnIds].at(-1)
+  const admitted = session.admittedProgram
+  if (running && admitted?.turnId !== running) {
+    return { kind: 'codex-unknown-program' }
+  }
   const defaults: Record<string, string> = {}
   for (const key of [...CODEX_MESSAGE_CONTROL_KEYS, 'fastMode']) {
     const value = session.options.get(key)
@@ -75,7 +80,10 @@ export function readCodexMessageSteeringInputs(
     compiler: {
       defaults,
       active: { ...session.appliedTurnOptions },
-      activeInput: { ...session.appliedTurnInputOptions }
+      activeInput: {
+        ...session.appliedTurnInputOptions,
+        ...(running && admitted ? { cyberAccessProgram: admitted.program } : {})
+      }
     },
     ...(session.writingAnswer ? { writingAnswer: true as const } : {}),
     sleepingUntil: session.sleepingUntil

@@ -22,8 +22,12 @@ import type {
   AgentSessionTurnContext,
   TurnOutcome
 } from '../operations/structured-agent-session-turns'
+import { isCodexCyberAccessProgram } from '../../../../shared/agent-session/options/codex-cyber-access-program'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
-import { structuredAgentSessionPickReply } from './structured-agent-session-pick-reply'
+import {
+  savedAgentSessionCatalogModels,
+  structuredAgentSessionPickReply
+} from './structured-agent-session-pick-reply'
 import { queuedPickApprovalRefusal } from '../operations/structured-agent-session-provider-handoff'
 
 function acceptsOptionPick(
@@ -41,6 +45,8 @@ function acceptsOptionPick(
         permissionSupport !== null &&
         (value === 'own' || permissionSupport.modes.some((mode) => mode === value))
     : definition?.restingOptions.acceptsKey(key) === true &&
+        (key !== 'cyberAccessProgram' ||
+          (provider === 'codex' && isCodexCyberAccessProgram(value))) &&
         (key !== 'interactionMode' || isAgentSessionInteractionMode(value))
 }
 
@@ -155,12 +161,19 @@ export async function recordStructuredAgentSessionOptionIntent(
       record.lease.claimStatus === 'released' &&
       (startFlights.get(sessionId) !== undefined ||
         (await ctx.journal.reads.input({ kind: 'first-queued' })).submission !== undefined)
+    const models =
+      record.provider === 'codex' &&
+      input.key === 'model' &&
+      !record.options?.model &&
+      record.options?.cyberAccessProgram === 'daybreakBlue'
+        ? await savedAgentSessionCatalogModels(deps, record.provider, sessionId)
+        : undefined
     const picked = {
       sessionId,
       fence,
       key: input.key,
       value: input.value,
-      models: undefined,
+      models,
       startupPending,
       now: ctx.now()
     }

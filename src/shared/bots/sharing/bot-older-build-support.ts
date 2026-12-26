@@ -28,6 +28,10 @@ export function overOlderBuildLimits(bot: Bot): boolean {
   )
 }
 
+export function botRequiresDaybreak(bot: Bot): boolean {
+  return bot.agent === 'codex' && bot.launch?.options?.cyberAccessProgram === 'daybreakBlue'
+}
+
 /** Bots saved where an older build, after a rollback, cannot drop them: it ignores keys it does not know. */
 export function splitBotsByOlderBuildSupport(bots: readonly Bot[]): {
   readable: Bot[]
@@ -41,7 +45,7 @@ export function splitBotsByOlderBuildSupport(bots: readonly Bot[]): {
   for (const bot of bots) {
     const side = overOlderBuildLimits(bot)
       ? overLimits
-      : BOT_AGENTS_OLDER_BUILDS_READ.has(bot.agent)
+      : BOT_AGENTS_OLDER_BUILDS_READ.has(bot.agent) && !botRequiresDaybreak(bot)
         ? readable
         : newer
     side.push(bot)

@@ -117,6 +117,9 @@ export function discoveredModel(
     label: model.label,
     ...(model.description ? { description: model.description } : {}),
     ...(model.isDefault ? { isDefault: true } : {}),
+    ...(agent === 'codex' && model.supportsDaybreakBlue
+      ? { supportsDaybreakBlue: true as const }
+      : {}),
     ...(model.supportsAutoMode !== undefined ? { supportsAutoMode: model.supportsAutoMode } : {}),
     options: [
       ...(effort ? [effort] : []),

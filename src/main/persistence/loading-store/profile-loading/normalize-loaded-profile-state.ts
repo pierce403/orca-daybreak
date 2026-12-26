@@ -66,7 +66,8 @@ export function normalizeLoadedProfileState(
   const savedBots = [
     ...(Array.isArray(parsed.bots) ? parsed.bots : []),
     ...(Array.isArray(parsed.botsNewerAgents) ? parsed.botsNewerAgents : []),
-    ...(Array.isArray(parsed.botsOverLimits) ? parsed.botsOverLimits : [])
+    ...(Array.isArray(parsed.botsOverLimits) ? parsed.botsOverLimits : []),
+    ...(Array.isArray(parsed.botsRequiringDaybreak) ? parsed.botsRequiringDaybreak : [])
   ]
   const partitioned = partitionPersistedBots(savedBots, previousUnreadable)
   const { bots: validBots, shareRecords } = partitioned
@@ -81,6 +82,7 @@ export function normalizeLoadedProfileState(
     parsed.bots === undefined &&
     parsed.botsNewerAgents === undefined &&
     parsed.botsOverLimits === undefined &&
+    parsed.botsRequiringDaybreak === undefined &&
     !previousUnreadable.length
       ? undefined
       : validBots
@@ -144,6 +146,7 @@ export function normalizeLoadedProfileState(
   const {
     botsNewerAgents: _parsedBotsNewerAgents,
     botsOverLimits: _parsedBotsOverLimits,
+    botsRequiringDaybreak: _parsedDaybreakBots,
     botsUnreadable: _parsedBotsUnreadable,
     botOrder: _parsedBotOrder,
     botShares: _parsedBotShares,

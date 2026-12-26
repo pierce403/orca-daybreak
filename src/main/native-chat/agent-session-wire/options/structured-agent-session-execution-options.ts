@@ -63,11 +63,12 @@ export function captureStructuredExecutionOptions(
 export function openingMessageOptions(options: Readonly<Record<string, string>> | undefined): {
   options?: AgentSessionExecutionOptions
 } {
-  const { model, effort, ultracode, interactionMode } = options ?? {}
+  const { model, effort, ultracode, interactionMode, cyberAccessProgram } = options ?? {}
   const captured = readAgentSessionExecutionOptions({
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(ultracode ? { ultracode } : {}),
+    ...(cyberAccessProgram ? { cyberAccessProgram } : {}),
     ...(interactionMode ? { interactionMode } : {})
   })
   return captured && Object.keys(captured).length > 0 ? { options: captured } : {}

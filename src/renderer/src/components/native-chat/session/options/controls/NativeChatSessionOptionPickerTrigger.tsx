@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { DaybreakIcon } from '@/components/agent/icons/DaybreakIcon'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { NativeChatEffortLabel } from './NativeChatEffortLabel'
 
@@ -13,6 +14,7 @@ export function NativeChatSessionOptionPickerTrigger({
   ...props
 }: {
   agentIcon?: string | null
+  daybreak?: boolean
   /** The logo that stands in for the whole label in a compact toolbar. */
   compactAgentIcon?: string | null
   executionHostId?: string
@@ -85,6 +87,7 @@ export function NativeChatSessionOptionPickerTrigger({
                   />
                 </span>
               ) : null}
+              {props.daybreak ? <DaybreakIcon aria-hidden className="size-3.5 shrink-0" /> : null}
               <span className="truncate text-chat-foreground">{props.modelLabel}</span>
               {optionsLabel ? (
                 <span className="shrink-0">

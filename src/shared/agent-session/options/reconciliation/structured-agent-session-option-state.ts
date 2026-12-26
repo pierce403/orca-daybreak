@@ -1,3 +1,4 @@
+import { AGENT_SESSION_INPUT_OPTION_IDS } from '../protocol/agent-session-options-result'
 import type { AgentSessionStatusSummary } from '../../agent-session-wire'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import type { SessionOptionValue } from '../../../native-chat/input/native-chat-session-options'
@@ -8,15 +9,6 @@ export type StructuredAgentSessionOptionRecord = {
   agent: AgentType
   values: Record<string, TrackedNativeChatSessionOption>
 }
-
-const ANSWERED_VALUE_IDS = [
-  'model',
-  'effort',
-  'ultracode',
-  'fastMode',
-  'serviceTier',
-  'interactionMode'
-] as const
 
 export function createStructuredAgentSessionOptionRecord(
   agent: AgentType
@@ -61,11 +53,13 @@ export function structuredAgentSessionOwnValue(
 /** A complete answer replaces each value it speaks for; one naming no model leaves the model. */
 export function replaceStructuredAgentSessionAnsweredValues(
   record: StructuredAgentSessionOptionRecord,
-  answered: Readonly<Partial<Record<(typeof ANSWERED_VALUE_IDS)[number], SessionOptionValue>>>,
+  answered: Readonly<
+    Partial<Record<(typeof AGENT_SESSION_INPUT_OPTION_IDS)[number], SessionOptionValue>>
+  >,
   sourceFor: (id: string) => TrackedNativeChatSessionOption['source'],
   replaceUnknownModel = false
 ): void {
-  for (const id of ANSWERED_VALUE_IDS) {
+  for (const id of AGENT_SESSION_INPUT_OPTION_IDS) {
     const value = answered[id]
     if (value !== undefined) {
       record.values[id] = { value, source: sourceFor(id) }
@@ -88,6 +82,7 @@ export function structuredAgentSessionOptionStamp(
         | 'ultracode'
         | 'fastMode'
         | 'serviceTier'
+        | 'cyberAccessProgram'
         | 'interactionMode'
       >
     | undefined
@@ -101,6 +96,7 @@ export function structuredAgentSessionOptionStamp(
     summary?.ultracode,
     summary?.fastMode,
     summary?.serviceTier,
+    summary?.cyberAccessProgram,
     summary?.interactionMode
   ]
     .map((value) => value ?? '')

@@ -149,7 +149,7 @@ export function codexThreadKeepsModel(
 
 export function pickAgentSessionOption(
   record: AgentSessionRecord,
-  { key, value, models: _models, startupPending, ...at }: AgentSessionOptionPick
+  { key, value, models, startupPending, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
   if (key === 'model' && changesCodexModelProvider(record, value)) {
     if (record.providerHandleChain.length > 0) {
@@ -167,12 +167,25 @@ export function pickAgentSessionOption(
       )
     }
   }
-  const { ultracode, ...options } = record.options ?? {}
+  const { ultracode, ...rest } = record.options ?? {}
   // An older client turns Ultracode on by picking it as the level, over whatever was set before.
   const replaced = ultracode === undefined || (key === 'effort' && value === ULTRACODE_EFFORT)
+  const options: Record<string, string> = {
+    ...rest,
+    ...(replaced ? {} : { ultracode }),
+    [key]: value
+  }
+  if (
+    record.provider === 'codex' &&
+    key === 'model' &&
+    options.cyberAccessProgram === 'daybreakBlue' &&
+    (record.options?.model ?? models?.find((row) => row.isDefault)?.id) !== value
+  ) {
+    options.cyberAccessProgram = 'standard'
+  }
   const next = replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...options, ...(replaced ? {} : { ultracode }), [key]: value },
+    options,
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
   if (key !== 'model' || options.model === value) {

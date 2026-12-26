@@ -229,7 +229,7 @@ it.each<CarriedCase>([
       captureCodexMessageCompilerInputs(session),
       executionOptions
     )
-    expect(turnOptions).toEqual({ model: MODEL })
+    expect(turnOptions).toEqual({ model: MODEL, cyberAccessProgram: 'standard' })
     const outcome = await dispatchCodexTurn(
       session,
       {

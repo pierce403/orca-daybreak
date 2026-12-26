@@ -1,6 +1,6 @@
 import {
   STRUCTURED_LAUNCH_OPTION_IDS,
-  STRUCTURED_LAUNCH_SEED_OPTION_IDS
+  STRUCTURED_REMEMBERED_OPTION_IDS
 } from '../../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { decodeStructuredAgentSessionOptionValue } from './structured-agent-session-option-codec'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../native-chat/input/native-chat-session-options'
@@ -53,6 +53,7 @@ export function createStructuredSessionSelectionController(
   // Local untransmitted choices can be replaced; only live requests hold admission.
   const pendingCounts = new Map<string, number>()
   let pendingTail: SelectionOperation | undefined
+  const current = (key: string) => operations.get(latest.get(key) ?? -1)
   const currentOperations = () => [...latest.values()].flatMap((id) => operations.get(id) ?? [])
   const listeners = new Set<() => void>()
   const notify = () => {
@@ -90,6 +91,17 @@ export function createStructuredSessionSelectionController(
     if (outcome.kind === 'accepted') {
       const model =
         operation.key === 'model' ? (outcome.options.model ?? operation.model) : operation.model
+      // A model reply can reset Blue before the read that retires the previous pick.
+      const program = current('cyberAccessProgram')
+      const reset = outcome.options.cyberAccessProgram === 'standard'
+      if (
+        operation.key === 'model' &&
+        program &&
+        program.identity < operation.identity &&
+        (reset || (program.model && program.model !== model))
+      ) {
+        latest.delete(program.key)
+      }
       const value = decodeStructuredAgentSessionOptionValue(
         operation.key,
         outcome.options[operation.key] ?? operation.value
@@ -98,7 +110,7 @@ export function createStructuredSessionSelectionController(
       if (
         model &&
         value !== null &&
-        STRUCTURED_LAUNCH_SEED_OPTION_IDS.some((id) => id === operation.key) &&
+        STRUCTURED_REMEMBERED_OPTION_IDS.some((id) => id === operation.key) &&
         (remembered.get(key) ?? 0) < operation.identity
       ) {
         remembered.set(key, operation.identity)
@@ -227,9 +239,14 @@ export function createStructuredSessionSelectionController(
           values.effort = model.showsEffort
         }
       }
+      // Keep an accepted reset until the host snapshot retires it.
+      const answer = current('model')?.outcome
+      if (answer?.kind === 'accepted' && answer.options.cyberAccessProgram === 'standard') {
+        values.cyberAccessProgram ??= 'standard'
+      }
       return values
     },
-    current: (key: string) => operations.get(latest.get(key) ?? -1),
+    current,
     transmit,
     pending(): SelectionOperation[] {
       return [...operations.values()].filter((op) => !op.outcome)

@@ -61,6 +61,7 @@ export type CatalogModel = {
   supportsAutoMode?: boolean
   /** The agent's own config leaves this model out of its picker in this workspace. */
   hidden?: boolean
+  supportsDaybreakBlue?: true
   options: CatalogOption[]
 }
 

@@ -35,7 +35,7 @@ function owedOnDisk(): string[] {
 
 /** One process's ledger and connection over the same folder; `sent` is what the cloud took. */
 function launch(cloudTakes = true, account = () => 'ada') {
-  const ledger = new WebhookHostLedger(folder, account, () => new Set())
+  const ledger = new WebhookHostLedger(folder, account, () => new Map())
   const ends = new WebhookCallEnds(ledger)
   const sent: ConnectorAck[] = []
   const seam = fakeSeam()

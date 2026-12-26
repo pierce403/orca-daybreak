@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
-import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
+import {
+  CODEX_TURN_OPEN_WAIT_MS,
+  createCodexTurnOpenWaits
+} from './codex-structured-turn-open-wait'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -63,7 +66,38 @@ describe('sending while a Codex compaction turn runs', () => {
     vi.useRealTimers()
   })
 
+  it.each(['manual', 'within a user turn'])(
+    'waits for compaction (%s) before starting once',
+    async (kind) => {
+      vi.useFakeTimers()
+      const { host, methods, endCompaction } = compactingHost()
+      const before: string[] = []
+      if (kind === 'within a user turn') {
+        host.admittedProgram = { turnId: 'compact-turn', program: 'standard' }
+        before.push('turn/steer')
+      }
+      const sent = dispatchCodexTurn(
+        host,
+        { body, clientMessageId: 'msg', sessionId: 'chat' },
+        undefined
+      )
+      const settled = sent.then(
+        () => true,
+        () => true
+      )
+      await vi.advanceTimersByTimeAsync(CODEX_TURN_OPEN_WAIT_MS * 10)
+      expect(await Promise.race([settled, Promise.resolve(false)])).toBe(false)
+      expect(methods).toEqual(before)
+
+      endCompaction()
+
+      await expect(sent).resolves.toMatchObject({ state: 'admitted' })
+      expect(methods).toEqual([...before, 'turn/start'])
+    }
+  )
+
   it('withdraws the send when Stop interrupts the compaction', async () => {
+    vi.useFakeTimers()
     const { host, methods, endCompaction } = compactingHost()
     const stop = new AbortController()
     const sent = dispatchCodexTurn(
@@ -71,7 +105,8 @@ describe('sending while a Codex compaction turn runs', () => {
       { body, clientMessageId: 'msg', sessionId: 'chat', signal: stop.signal },
       undefined
     )
-    await vi.waitFor(() => expect(methods).toEqual(['turn/steer']))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(methods).toEqual([])
 
     // Stop aborts handed-over sends before its interrupt ends the compaction turn.
     stop.abort()
@@ -82,17 +117,19 @@ describe('sending while a Codex compaction turn runs', () => {
     expect(withdrawn).toMatchObject({
       outcome: { state: 'rejected', rejection: { kind: 'cancelled' } }
     })
-    expect(methods).toEqual(['turn/steer'])
+    expect(methods).toEqual([])
   })
 
   it('withdraws the send when the child exits mid-compaction', async () => {
+    vi.useFakeTimers()
     const { host, methods, exitChild } = compactingHost()
     const sent = dispatchCodexTurn(
       host,
       { body, clientMessageId: 'msg', sessionId: 'chat', isCurrent: () => !host.ended },
       undefined
     )
-    await vi.waitFor(() => expect(methods).toEqual(['turn/steer']))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(methods).toEqual([])
 
     exitChild()
 
@@ -101,6 +138,6 @@ describe('sending while a Codex compaction turn runs', () => {
     expect(withdrawn).toMatchObject({
       outcome: { state: 'rejected', rejection: { kind: 'providerExited' } }
     })
-    expect(methods).toEqual(['turn/steer'])
+    expect(methods).toEqual([])
   })
 })

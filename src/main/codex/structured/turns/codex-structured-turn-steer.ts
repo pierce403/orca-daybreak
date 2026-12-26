@@ -6,6 +6,7 @@ import {
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { checkCodexTurnProgram } from './codex-daybreak-turn'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { requestCodexTurn } from './codex-structured-message-options'
 import { waitForCodexTurnEnd } from './codex-structured-turn-open-wait'
@@ -20,6 +21,7 @@ export async function steerCodexTurn(
   expectedTurnId: string,
   input: {
     clientMessageId: string
+    turnOptions?: Readonly<Record<string, string>>
     liveTurnId?: string
     body: AgentJournalMessageItem
     timeoutMs?: number
@@ -30,8 +32,18 @@ export async function steerCodexTurn(
     mcpAppContext?: string
   }
 ): Promise<{ turnId: string | null; via: 'steer' } | null> {
+  const waitForEnd = async () => {
+    await waitForCodexTurnEnd(host, expectedTurnId, input.signal).catch(() => undefined)
+    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+  }
   try {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    // Manual compaction and reattached turns have no turn/start reply on this connection.
+    // An untargeted message can wait for its own turn. Never probe with the user's text.
+    if (input.liveTurnId === undefined && host.admittedProgram?.turnId !== expectedTurnId) {
+      await waitForEnd()
+      return null
+    }
     const enqueue = (mode: Parameters<Parameters<StructuredAgentSessionAdmitFreshInput>[0]>[0]) => {
       const canWrite = () => {
         const state = host.permissions
@@ -50,6 +62,13 @@ export async function steerCodexTurn(
       if (!canWrite()) {
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }
+      checkCodexTurnProgram(
+        host,
+        expectedTurnId,
+        input.turnOptions
+          ? input.turnOptions.cyberAccessProgram
+          : host.options.get('cyberAccessProgram')
+      )
       return {
         kind: 'write' as const,
         canWrite,
@@ -84,18 +103,18 @@ export async function steerCodexTurn(
     const answer = await admission.response
     return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
+    if (error instanceof StructuredAgentSessionInputNotAdmitted) {
+      host.dispatchEchoes.disarm(input.clientMessageId)
+      throw error
+    }
     if (input.liveTurnId !== undefined) {
-      if (error instanceof StructuredAgentSessionInputNotAdmitted) {
-        host.dispatchEchoes.disarm(input.clientMessageId)
-      }
       throw error
     }
     if (isCodexAppServerRequestError(error)) {
       const info = readRecord(readRecord(error.data).codexErrorInfo)
       if (readRecord(info.activeTurnNotSteerable).turnKind === 'compact') {
         // Codex refuses turn/start too for the whole compact task, so the send waits for it to end.
-        await waitForCodexTurnEnd(host, expectedTurnId, input.signal).catch(() => undefined)
-        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+        await waitForEnd()
       }
       return null
     }

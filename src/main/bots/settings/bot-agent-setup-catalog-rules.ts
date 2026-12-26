@@ -177,6 +177,15 @@ function optionRefusal(
   target: OptionTarget,
   cliHints = true
 ): string | undefined {
+  if (key === 'cyberAccessProgram') {
+    return agent === 'codex' &&
+      (value === 'standard' ||
+        (value === 'daybreakBlue' &&
+          target.kind === 'live' &&
+          target.matched?.row.supportsDaybreakBlue))
+      ? undefined
+      : 'Daybreak Blue is unavailable for this model or account.'
+  }
   const def = structuredAgentRuntimeMetadata(agent)?.definition
   if (def && !def.restingOptions.acceptsKey(key)) {
     return `Agent "${agent}" does not support option "${key}".`
@@ -197,7 +206,7 @@ function optionRefusal(
 export function reconcileCarriedOptions(
   agent: BotAgent,
   modelId: string,
-  carried: Readonly<Record<string, string>>,
+  { cyberAccessProgram: _program, ...carried }: Readonly<Record<string, string>>,
   ctx: CatalogContext
 ): Record<string, string> {
   if (isAntigravityLeveledModel(agent, modelId)) {

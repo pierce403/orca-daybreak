@@ -128,6 +128,8 @@ export type PersistedState = {
   botsNewerAgents?: Bot[]
   /** Bots with a list longer than older builds read, under a key none of them knows. */
   botsOverLimits?: Bot[]
+  /** Disk only. Merge into botsNewerAgents on load, out of reach of hosts that strip Blue. */
+  botsRequiringDaybreak?: Bot[]
   /** Original records that failed validation. Only a later successful parse can make them live. */
   botsUnreadable?: unknown[]
   /** Ids of `bots`, `botsNewerAgents` and `botsOverLimits` in the order saved, which the lists alone lose. */

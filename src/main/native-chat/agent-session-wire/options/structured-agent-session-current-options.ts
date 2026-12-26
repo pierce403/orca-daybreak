@@ -3,6 +3,8 @@ import type {
   AgentSessionOptionsResult
 } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import { AGENT_SESSION_INPUT_OPTION_IDS } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import { codexCyberAccessProgram } from '#shared/agent-session/options/codex-cyber-access-program'
 import { savedEffectiveEffort } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { StructuredAgentDefinition } from '../providers/structured-agent-definition'
@@ -86,6 +88,9 @@ export function structuredAgentSessionCurrentOptions({
             saved.interactionMode === 'plan' ? ('plan' as const) : ('default' as const)
         }
       : {}),
+    ...(agent === 'codex'
+      ? { cyberAccessProgram: codexCyberAccessProgram(saved.cyberAccessProgram) }
+      : {}),
     serviceTier:
       saved.serviceTier !== undefined
         ? selected.current.serviceTier
@@ -97,14 +102,7 @@ export function structuredAgentSessionCurrentOptions({
       ? displayDefault !== undefined || selected.current.defaulted?.includes(key) === true
       : reported.current.defaulted?.includes(key) === true
   const acceptedInputSources: AgentSessionAcceptedInputSources = {}
-  for (const key of [
-    'model',
-    'effort',
-    'ultracode',
-    'fastMode',
-    'serviceTier',
-    'interactionMode'
-  ] as const) {
+  for (const key of AGENT_SESSION_INPUT_OPTION_IDS) {
     if (current[key] !== undefined && saved[key] !== undefined) {
       acceptedInputSources[key] = 'saved'
     }

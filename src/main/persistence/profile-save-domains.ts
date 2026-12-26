@@ -200,3 +200,26 @@ export const BACKGROUND_UI_FIELDS: ReadonlySet<string> = new Set([
 export function setsOnly(fields: ReadonlySet<string>, updates: object): boolean {
   return Object.entries(updates).every(([key, value]) => value === undefined || fields.has(key))
 }
+
+const DEPENDENT_SAVE_DOMAINS = new Map<string, readonly string[]>([
+  ['botsNewerAgents', ['botsRequiringDaybreak']],
+  ['folderWorkspaces', ['folderWorkspaceDiffComments']],
+  ...WORKTREE_METADATA_DOMAINS.map((domain): [string, readonly string[]] => [
+    domain,
+    WORKTREE_METADATA_DOMAINS
+  ])
+])
+
+export function withDependentSaveDomains(domains: ReadonlySet<string>): ReadonlySet<string> {
+  const saved = new Set<string>()
+  for (const domain of domains) {
+    if (domain === 'githubCache') {
+      continue
+    }
+    saved.add(domain)
+    for (const dependent of DEPENDENT_SAVE_DOMAINS.get(domain) ?? []) {
+      saved.add(dependent)
+    }
+  }
+  return saved
+}
