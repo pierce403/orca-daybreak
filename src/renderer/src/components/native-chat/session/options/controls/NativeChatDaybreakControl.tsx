@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 
 export function NativeChatDaybreakControl({
   program,

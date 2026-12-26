@@ -3,7 +3,7 @@ import { CodexAppServerRequestError } from '../../app-server/codex-app-server-re
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openCodexStructuredSession } from './codex-structured-session-start'
 import { readCodexMessageSteeringInputs } from '../turns/codex-structured-message-options'
-import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
+import { structuredMessageSteeringOptionsDiffer } from '#shared/agent-session/options/codex-message-compiler'
 
 type Context = Parameters<typeof openCodexStructuredSession>[0]
 type Call = {

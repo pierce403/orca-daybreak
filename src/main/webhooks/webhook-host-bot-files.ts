@@ -1,9 +1,8 @@
-import type { Bot } from '../../shared/bot-types'
-import type { Store } from '../persistence/loading-store/store'
+import type { Bot } from '#shared/bot-types'
 import {
   botRequiresDaybreak,
   splitBotsByOlderBuildSupport
-} from '../../shared/bots/sharing/bot-older-build-support'
+} from '#shared/bots/sharing/bot-older-build-support'
 import type { HookFilesByBot, HookPartition } from './webhook-host-newer-agent-hooks'
 import type { WebhookHostLedger } from './webhook-host-ledger'
 import { webhookRetryDelayMs } from './webhook-call-outcomes'
@@ -16,9 +15,13 @@ function hookPartition(bot: Bot): HookPartition {
 }
 
 /** Older hosts delete a registration they can read if they cannot also read its bot. */
-export function webhookBotFiles(
-  store: Pick<Store, 'getBots' | 'beforeBotUpdate' | 'flushPendingOrThrowAsync'>
-): { current: HookFilesByBot; protect: (ledger: WebhookHostLedger) => () => void } {
+export function webhookBotFiles(store: {
+  getBots(): Bot[]
+  beforeBotUpdate(
+    prepare: (previous: Bot, next: Bot) => Promise<() => Promise<void>> | undefined
+  ): () => void
+  flushPendingOrThrowAsync(options: { trackedOnly: true }): Promise<void>
+}): { current: HookFilesByBot; protect: (ledger: WebhookHostLedger) => () => void } {
   type Transfer = { retry?: NodeJS.Timeout }
   const hidden = new Map<string, Transfer>()
   const current: HookFilesByBot = () => {
