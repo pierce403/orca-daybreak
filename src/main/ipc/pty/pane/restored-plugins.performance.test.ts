@@ -15,6 +15,7 @@ import { createNodeServiceEnvironment } from '../../../backend/node-service-envi
 import { piTitlebarExtensionService as pi } from '../../../pi/managed-extensions/titlebar-extension-service'
 import type { Store } from '../../../persistence/loading-store/store'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { unregisterPty } from '../../../memory/pty-registry'
 import { completePaneAdoption } from './complete-pane-adoption'
 
 afterEach(() => {
@@ -60,8 +61,10 @@ it.each([30, 300])(
       getSettings: () => settings,
       parts: { ptyBindings: { persistPtyBinding: async () => true } }
     } as unknown as Store
-    const adopt = (id: string) =>
-      completePaneAdoption({
+    const adoptedPtys = new Set<string>()
+    const adopt = (id: string) => {
+      adoptedPtys.add(id)
+      return completePaneAdoption({
         runtime: undefined,
         store,
         provider,
@@ -74,6 +77,7 @@ it.each([30, 300])(
         },
         spawnOptions: { cols: 80, rows: 24 }
       })
+    }
     const release = Promise.withResolvers<void>()
     const install = controls.installManagedAgentHooks
     const passes = vi
@@ -192,6 +196,9 @@ it.each([30, 300])(
     } finally {
       release.resolve()
       managedAgentHookEvents.off('changed', changed)
+      for (const ptyId of adoptedPtys) {
+        unregisterPty(ptyId)
+      }
     }
   }
 )

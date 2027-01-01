@@ -90,7 +90,7 @@ it.each<Withdrawal>([
       captureCodexMessageCompilerInputs(host),
       executionOptions
     )
-    expect(turnOptions).toEqual({ model: MODEL })
+    expect(turnOptions).toEqual({ model: MODEL, cyberAccessProgram: 'standard' })
     const outcome = await dispatchCodexTurn(
       host,
       {
