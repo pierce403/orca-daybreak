@@ -1,4 +1,7 @@
-import { AGENT_PICKER_FOOTER_ROW_HEIGHT, SWITCHER_GEOMETRY } from './AgentPickerAgentRail'
+import {
+  AGENT_PICKER_FOOTER_ROW_HEIGHT,
+  SWITCHER_GEOMETRY
+} from './launch-picker/AgentPickerAgentRail'
 
 /** Below this much room under the field, the picker opens above it instead. */
 const AGENT_LAUNCH_PICKER_MIN_HEIGHT = 240
