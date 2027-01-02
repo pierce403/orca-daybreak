@@ -120,7 +120,7 @@ function twoComputers() {
       botFolder: () => null,
       botFolders: () => [],
       botExists: () => true,
-      newerAgentBotIds: () => new Set(),
+      hookFilesByBot: () => new Map(),
       comingBotIds: () => coming,
       bot: () => undefined,
       notifyOwner: () => {},
@@ -496,7 +496,7 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
     new WebhookHostLedger(
       files,
       () => 'ada',
-      () => new Set()
+      () => new Map()
     )
   const ledger = ledgerOf(old)
   const hook = { automationId: 'auto', epoch: 1, state: 'live' } as const

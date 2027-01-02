@@ -46,7 +46,8 @@ export class WebhookHostLedger {
   constructor(
     userDataPath: string,
     private readonly account: () => string | null,
-    hookFilesByBot: HookFilesByBot
+    hookFilesByBot: HookFilesByBot,
+    private readonly comingBotIds: () => ReadonlySet<string> = () => new Set()
   ) {
     this.newerAgentHooks = new NewerAgentHooks(userDataPath, hookFilesByBot, LedgerHook)
     this.path = join(userDataPath, WEBHOOK_LEDGER_FILE)

@@ -134,6 +134,13 @@ export function installConnectorHost({
       }),
     botExists: (botId) => store.getBots().some((entry) => entry.id === botId),
     hookFilesByBot: files.current,
+    comingBotIds: () =>
+      new Set([
+        ...store.parts.bots
+          .getBotArrivals()
+          .flatMap(({ state, home, move }) => (state === 'arrived' && home ? [move.botId] : [])),
+        ...store.parts.bots.getGoneBots()
+      ]),
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>
       notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, notice),

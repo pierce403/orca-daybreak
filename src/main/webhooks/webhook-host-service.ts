@@ -71,6 +71,8 @@ export type WebhookHostServiceDeps = {
   botExists: (botId: string) => boolean
   /** Registrations stay out of files read by hosts that cannot load their bots. */
   hookFilesByBot: HookFilesByBot
+  /** Bots arriving with their records or already gone do not run their hooks yet. */
+  comingBotIds?: () => ReadonlySet<string>
   bot: (botId: string) => Bot | undefined
   /** The bot's "couldn't finish" notification, on this computer and paired phones; never an agent turn. */
   notifyOwner: (
@@ -98,7 +100,12 @@ export class WebhookHostService {
   private router: WebhookCallRunsDeps['route'] | null = null
 
   constructor(private readonly deps: WebhookHostServiceDeps) {
-    this.ledger = new WebhookHostLedger(deps.userDataPath, deps.account, deps.hookFilesByBot)
+    this.ledger = new WebhookHostLedger(
+      deps.userDataPath,
+      deps.account,
+      deps.hookFilesByBot,
+      deps.comingBotIds
+    )
     this.ends = new WebhookCallEnds(this.ledger)
     this.routes = deps.routes ?? webhookCloudCalls(deps.cloud)
     this.hooks = new WebhookHooks({

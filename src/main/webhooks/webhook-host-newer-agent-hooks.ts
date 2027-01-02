@@ -43,9 +43,14 @@ const hookFile = lazyZodSchema(() =>
 
 export class NewerAgentHooks<H extends FiledHook> {
   private readonly written = new Map<Group, readonly H[]>()
+  private readonly unreadableGroups = new Set<Group>()
   private ledgerText: string | null = null
   private misfiled = false
   private revision = 0
+
+  get unreadable(): boolean {
+    return this.unreadableGroups.size > 0
+  }
 
   constructor(
     private readonly userDataPath: string,
@@ -149,6 +154,7 @@ export class NewerAgentHooks<H extends FiledHook> {
   /** Prefer the ledger on duplicates. An older host may have edited its copy since rollback. */
   load(account: string, ledgerHooks: H[]): H[] {
     this.revision++
+    this.unreadableGroups.clear()
     const files = this.filesByBot()
     this.ledgerText = null
     this.misfiled = ledgerHooks.some((hook) => files.has(hook.botId))
@@ -177,15 +183,26 @@ export class NewerAgentHooks<H extends FiledHook> {
         .safeParse(JSON.parse(readFileSync(join(this.userDataPath, file), 'utf8')))
       if (parsed.success) {
         if (parsed.data.account === account) {
+          this.unreadableGroups.delete(group)
           return parsed.data.hooks
+        }
+        if (group === 'daybreak' && parsed.data.hooks.length) {
+          this.unreadableGroups.add(group)
+        } else {
+          this.unreadableGroups.delete(group)
         }
         return group === 'daybreak' && parsed.data.hooks.length ? undefined : []
       }
     } catch (error) {
       if (isFileMissing(error)) {
+        this.unreadableGroups.delete(group)
         return []
       }
+      if (!(error instanceof SyntaxError)) {
+        throw error
+      }
     }
+    this.unreadableGroups.add(group)
     if (group === 'daybreak') {
       return undefined
     }
